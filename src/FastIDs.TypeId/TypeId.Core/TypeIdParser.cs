@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace FastIDs.TypeId;
 
@@ -51,4 +53,58 @@ internal static class TypeIdParser
         TypeError.InvalidChar => "Type must contain only lowercase letters and underscores.",
         _ => "Unknown type error."
     };
+
+    // Called after checking the separator and suffix length. The suffix provides
+    // enough space for a full vector load even with a one-character prefix.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsValidPrefix(string input, int length)
+    {
+        if (!Vector256.IsHardwareAccelerated && !Sse2.IsSupported)
+            return ValidateType(input.AsSpan(0, length)) == TypeError.None;
+
+        if (input[0] == '_' || input[length - 1] == '_')
+            return false;
+
+        ref var start = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(input.AsSpan()));
+        if (!Vector256.IsHardwareAccelerated)
+        {
+            for (var i = 0; ; i += 16)
+            {
+                var a = Vector128.LoadUnsafe(ref start, (nuint)i);
+                var b = Vector128.LoadUnsafe(ref start, (nuint)(i + 8));
+                var bytes = Sse2.PackUnsignedSaturate(a.AsInt16(), b.AsInt16());
+                var letters = Vector128.LessThanOrEqual(bytes - Vector128.Create((byte)'a'), Vector128.Create((byte)25));
+                var valid = letters | Vector128.Equals(bytes, Vector128.Create((byte)'_'));
+                var remaining = length - i;
+                if (remaining <= 16)
+                    return (~valid.ExtractMostSignificantBits() & ((1u << remaining) - 1)) == 0;
+                if (valid != Vector128<byte>.AllBitsSet)
+                    return false;
+            }
+        }
+
+        if (Avx512BW.IsSupported && length >= 32)
+        {
+            // Two overlapping blocks cover every legal prefix up to 63 chars.
+            var first = Vector512.LoadUnsafe(ref start);
+            var last = Vector512.LoadUnsafe(ref start, (nuint)(length - 32));
+            var bytes = Avx512BW.PackUnsignedSaturate(first.AsInt16(), last.AsInt16());
+            var letters = Vector512.LessThanOrEqual(bytes - Vector512.Create((byte)'a'), Vector512.Create((byte)25));
+            return (letters | Vector512.Equals(bytes, Vector512.Create((byte)'_'))) == Vector512<byte>.AllBitsSet;
+        }
+
+        var offset = 0;
+        while (true)
+        {
+            var chars = Vector256.LoadUnsafe(ref start, (nuint)offset);
+            var valid = Vector256.LessThanOrEqual(chars - Vector256.Create((ushort)'a'), Vector256.Create((ushort)25))
+                      | Vector256.Equals(chars, Vector256.Create((ushort)'_'));
+            if (length <= 16)
+                return (~valid.ExtractMostSignificantBits() & ((1u << length) - 1)) == 0;
+            if (valid != Vector256<ushort>.AllBitsSet)
+                return false;
+            offset += 16;
+            length -= 16;
+        }
+    }
 }
