@@ -93,6 +93,8 @@ jobs:
             10.0.x
       - name: Test ARM64 SIMD on both frameworks
         run: dotnet test src/FastIDs.TypeId/TypeId.Tests -c Release -e TYPEID_TEST_PROFILE=arm64
+      - name: Test ARM64 scalar fallback on both frameworks
+        run: dotnet test src/FastIDs.TypeId/TypeId.Tests --no-build -c Release -e TYPEID_TEST_PROFILE=scalar -e DOTNET_EnableHWIntrinsic=0
 
   native-aot:
     runs-on: ubuntu-latest
