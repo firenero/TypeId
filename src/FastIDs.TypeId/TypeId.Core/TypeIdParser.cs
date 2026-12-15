@@ -93,6 +93,20 @@ internal static class TypeIdParser
             return (letters | Vector512.Equals(bytes, Vector512.Create((byte)'_'))) == Vector512<byte>.AllBitsSet;
         }
 
+        // Cover 33..63 characters with overlapping blocks and no tail mask.
+        if (!Avx512BW.IsSupported && length > 32)
+        {
+            static Vector256<ushort> Valid(Vector256<ushort> x) =>
+                Vector256.LessThanOrEqual(x - Vector256.Create((ushort)'a'), Vector256.Create((ushort)25))
+                | Vector256.Equals(x, Vector256.Create((ushort)'_'));
+
+            var first = Valid(Vector256.LoadUnsafe(ref start)) & Valid(Vector256.LoadUnsafe(ref start, 16));
+            var last = Valid(Vector256.LoadUnsafe(ref start, (nuint)(length - 16)));
+            if (length > 48)
+                last &= Valid(Vector256.LoadUnsafe(ref start, 32));
+            return (first & last) == Vector256<ushort>.AllBitsSet;
+        }
+
         var offset = 0;
         while (true)
         {

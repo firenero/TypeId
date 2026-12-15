@@ -18,10 +18,11 @@ internal static class Base32
         {
             EncodePairs(id, out var first, out var last);
             ref var dest = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(output));
-            if (Avx2.IsSupported)
+            if (Vector256.IsHardwareAccelerated)
             {
-                Avx2.ConvertToVector256Int16(first).AsUInt16().StoreUnsafe(ref dest);
-                Avx2.ConvertToVector256Int16(last).AsUInt16().StoreUnsafe(ref dest, 10);
+                // WidenLower only reads the initialized 128 bits.
+                Vector256.WidenLower(first.ToVector256Unsafe()).StoreUnsafe(ref dest);
+                Vector256.WidenLower(last.ToVector256Unsafe()).StoreUnsafe(ref dest, 10);
             }
             else
             {
@@ -63,12 +64,14 @@ internal static class Base32
         // Select two bytes per pair of digits, accounting for Guid's little-endian
         // fields. The first pair has two leading zero bits. Start again at digit 10.
         var source = Unsafe.As<Guid, Vector128<byte>>(ref Unsafe.AsRef(in id));
-        var head = Vector128.Create((byte)3, 255, 1, 2, 0, 1, 5, 0, 4, 5, 6, 7, 8, 6, 9, 8);
-        var tail = Vector128.Create((byte)6, 7, 8, 6, 9, 8, 10, 9, 12, 11, 13, 12, 14, 13, 15, 14);
+        // Multiply by 2^shift to align each 10-bit pair at bits 15..6.
+        // Keep the masks inline so the .NET 8 JIT recognizes constant shuffles.
         var headScale = Vector128.Create((ushort)64, 1, 4, 16, 64, 1, 4, 16);
         var tailScale = Vector128.Create((ushort)1, 4, 16, 64, 1, 4, 16, 64);
-        var a = Ssse3.Shuffle(source, head).AsUInt16() * headScale;
-        var b = Ssse3.Shuffle(source, tail).AsUInt16() * tailScale;
+        var a = Vector128.Shuffle(source, Vector128.Create(
+            (byte)3, 255, 1, 2, 0, 1, 5, 0, 4, 5, 6, 7, 8, 6, 9, 8)).AsUInt16() * headScale;
+        var b = Vector128.Shuffle(source, Vector128.Create(
+            (byte)6, 7, 8, 6, 9, 8, 10, 9, 12, 11, 13, 12, 14, 13, 15, 14)).AsUInt16() * tailScale;
         ref var alphabet = ref MemoryMarshal.GetReference(Base32Constants.Utf8Alphabet);
         var lower = Vector128.LoadUnsafe(ref alphabet);
         var upper = Vector128.LoadUnsafe(ref alphabet, 16);
@@ -76,6 +79,16 @@ internal static class Base32
         {
             var pairs = Vector256.Create(a, b);
             var indices = ((pairs >> 11) | ((pairs << 2) & Vector256.Create((ushort)0x1f00))).AsByte();
+#if NET10_0_OR_GREATER
+            // All indices are in 0..31, so VPERMB can select from the entire alphabet.
+            if (Avx512Vbmi.VL.IsSupported)
+            {
+                var mapped = Vector256.ShuffleNative(Vector256.LoadUnsafe(ref alphabet), indices);
+                first = mapped.GetLower();
+                last = mapped.GetUpper();
+                return;
+            }
+#endif
             var ascii = Avx2.BlendVariable(Avx2.Shuffle(Vector256.Create(lower, lower), indices),
                 Avx2.Shuffle(Vector256.Create(upper, upper), indices), (indices.AsUInt16() << 3).AsByte());
             first = ascii.GetLower();
@@ -178,13 +191,49 @@ internal static class Base32
 
         if (Sse41.IsSupported)
         {
-            PackSuffix(input, out var head, out var tail);
-            var first = DecodeGroups(head);
-            var last = DecodeGroups(tail);
-            // First 16 digits contain 78 significant bits, last 16 contain 80.
-            // Discard the overlap at the 64-bit boundary.
-            return FromBigEndianBits((first.GetElement(0) << 26) | (first.GetElement(1) >> 14),
-                (last.GetElement(0) << 40) | last.GetElement(1));
+            Vector128<ulong> first, last;
+#if NET10_0_OR_GREATER
+            if (Avx512Vbmi.VL.IsSupported)
+            {
+                // Validated ASCII can be narrowed without saturation. The two
+                // overlapping loads cover digits 0..15 and 10..25.
+                ref var src = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(input));
+                var ascii = Vector256.Narrow(Vector256.LoadUnsafe(ref src), Vector256.LoadUnsafe(ref src, 10));
+                ref var table = ref MemoryMarshal.GetReference(Base32Constants.DecodingTable);
+                var letters = Vector256.ShuffleNative(Vector256.LoadUnsafe(ref table, 96), ascii & Vector256.Create((byte)31));
+                var digits = Vector256.ConditionalSelect(
+                    Vector256.GreaterThan(ascii.AsSByte(), Vector256.Create((sbyte)'9')).AsByte(),
+                    letters, ascii - Vector256.Create((byte)'0'));
+
+                // Merge adjacent 5-bit values into 10-, 20- and 40-bit groups.
+                var words = digits.AsUInt16();
+                var pairs = ((words & Vector256.Create((ushort)31)) << 5) | (words >> 8);
+                var lanes = pairs.AsUInt32();
+                var quads = (((lanes & Vector256.Create(1023u)) << 10) | (lanes >> 16)).AsUInt64();
+                var groups = ((quads & Vector256.Create(0xfffffUL)) << 20) | (quads >>> 32);
+                first = groups.GetLower();
+                last = groups.GetUpper();
+            }
+            else
+#endif
+            {
+                PackSuffix(input, out var head, out var tail);
+                first = DecodeGroups(head);
+                last = DecodeGroups(tail);
+            }
+
+            // Each vector holds two 40-bit groups. Take 38 + 26 bits from
+            // first (skip two padding bits) and 24 + 40 from last (skip overlap).
+            // After shifting, high[0] and high[13] share Guid byte 5. Index 255
+            // zeroes unused positions so the shuffles can be ORed in Guid order.
+            var high = (first << 2).AsByte();
+            var bytes = Vector128.Shuffle(high, Vector128.Create(
+                            (byte)1, 2, 3, 4, 12, 0, 10, 11, 255, 255, 255, 255, 255, 255, 255, 255))
+                      | Vector128.Shuffle(high, Vector128.Create(
+                            (byte)255, 255, 255, 255, 255, 13, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255))
+                      | Vector128.Shuffle(last.AsByte(), Vector128.Create(
+                            (byte)255, 255, 255, 255, 255, 255, 255, 255, 2, 1, 0, 12, 11, 10, 9, 8));
+            return Unsafe.As<Vector128<byte>, Guid>(ref bytes);
         }
 
         ref var s = ref MemoryMarshal.GetReference(input);
@@ -223,7 +272,8 @@ internal static class Base32
         // Join adjacent 5-bit digits into 10-, 20- and finally 40-bit groups.
         var pairs = Ssse3.MultiplyAddAdjacent(digits, Vector128.Create((short)0x0120).AsSByte());
         var quads = Sse2.MultiplyAddAdjacent(pairs, Vector128.Create(0x00010400).AsInt16()).AsUInt64();
-        return ((quads & Vector128.Create(0xfffffUL)) << 20) | (quads >> 32);
+        // Explicit logical shift avoids scalar shifts on .NET 8 without AVX-512.
+        return ((quads & Vector128.Create(0xfffffUL)) << 20) | (quads >>> 32);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
