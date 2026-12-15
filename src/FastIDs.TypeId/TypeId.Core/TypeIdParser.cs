@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace FastIDs.TypeId;
@@ -92,7 +93,7 @@ internal static class TypeIdParser
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsValidPrefix(string input, int length)
     {
-        if (!Vector256.IsHardwareAccelerated && !Sse2.IsSupported)
+        if (!Vector256.IsHardwareAccelerated && !Sse2.IsSupported && !AdvSimd.Arm64.IsSupported)
             return IsValidScalar(input.AsSpan(0, length));
 
         if (input[0] == '_' || input[length - 1] == '_')
@@ -105,12 +106,20 @@ internal static class TypeIdParser
             {
                 var a = Vector128.LoadUnsafe(ref start, (nuint)i);
                 var b = Vector128.LoadUnsafe(ref start, (nuint)(i + 8));
-                var bytes = Sse2.PackUnsignedSaturate(a.AsInt16(), b.AsInt16());
+                var bytes = Base32.PackUnsignedSaturate(a.AsInt16(), b.AsInt16());
                 var letters = Vector128.LessThanOrEqual(bytes - Vector128.Create((byte)'a'), Vector128.Create((byte)25));
                 var valid = letters | Vector128.Equals(bytes, Vector128.Create((byte)'_'));
                 var remaining = length - i;
                 if (remaining <= 16)
+                {
+                    if (AdvSimd.Arm64.IsSupported)
+                    {
+                        // Ignore the separator and suffix without emulating an x86 movemask.
+                        var indices = Vector128.Create((byte)0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+                        return (valid | Vector128.GreaterThanOrEqual(indices, Vector128.Create((byte)remaining))) == Vector128<byte>.AllBitsSet;
+                    }
                     return (~valid.ExtractMostSignificantBits() & ((1u << remaining) - 1)) == 0;
+                }
                 if (valid != Vector128<byte>.AllBitsSet)
                     return false;
             }
