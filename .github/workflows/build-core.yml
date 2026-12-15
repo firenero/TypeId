@@ -10,15 +10,18 @@ on:
       - 'typeid-core-v*'
     paths:
       - 'src/FastIDs.TypeId/**'
+      - '.github/workflows/build-core.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'src/FastIDs.TypeId/**'
+      - '.github/workflows/build-core.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         dotnet-version: [8, 10]
     defaults:
@@ -29,13 +32,44 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ matrix.dotnet-version }}
+          # SDK 10 builds the solution. Both runtimes are needed for the test matrix.
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: Restore dependencies
         run: dotnet restore
       - name: Build
         run: dotnet build --no-restore --configuration Release
-      - name: Test
-        run: dotnet test --no-restore --no-build --configuration Release
+      - name: Test hardware profiles
+        env:
+          FRAMEWORK: net${{ matrix.dotnet-version }}.0
+        shell: bash
+        run: |
+          failed=0
+          test_profile() {
+            local profile=$1
+            shift
+            echo "::group::$FRAMEWORK / $profile"
+            dotnet test TypeId.Tests --no-build -c Release -f "$FRAMEWORK" \
+              -e "TYPEID_TEST_PROFILE=$profile" "$@" || failed=1
+            echo "::endgroup::"
+          }
+
+          # Apply limits to the test host only. The native run uses every available ISA.
+          test_profile native
+          test_profile scalar -e DOTNET_EnableHWIntrinsic=0
+          # .NET 10 groups SSSE3 and SSE4.1 under the SSE4.2 switch.
+          if [[ "$FRAMEWORK" == net8.0 ]]; then
+            test_profile sse2  -e DOTNET_EnableSSSE3=0
+            test_profile ssse3 -e DOTNET_EnableSSE41=0
+          else
+            test_profile sse2  -e DOTNET_EnableSSE42=0
+          fi
+          test_profile sse41  -e DOTNET_EnableAVX=0
+          test_profile avx    -e DOTNET_EnableAVX2=0
+          # .NET 8 and 10 use different switches for AVX-512.
+          test_profile avx2   -e DOTNET_EnableAVX512F=0 -e DOTNET_EnableAVX512=0
+          exit "$failed"
       # Pack the binaries that were just built and tested (SDK 10 leg builds all target frameworks)
       - name: Pack
         if: startsWith(github.ref, 'refs/tags/') && matrix.dotnet-version == 10
