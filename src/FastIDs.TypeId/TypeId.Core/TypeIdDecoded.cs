@@ -163,7 +163,7 @@ public readonly struct TypeIdDecoded : IEquatable<TypeIdDecoded>, ISpanFormattab
         return true;
     }
 
-    public bool Equals(TypeIdDecoded other) => Type == other.Type && Id.Equals(other.Id);
+    public bool Equals(TypeIdDecoded other) => Id.Equals(other.Id) && Type == other.Type;
 
     public override bool Equals(object? obj) => obj is TypeIdDecoded other && Equals(other);
 

@@ -127,13 +127,23 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// Decodes the TypeId into components <see cref="TypeIdDecoded"/> struct.
     /// </summary>
     /// <returns>Decoded TypeId.</returns>
-    public TypeIdDecoded Decode()
-    {
-        var separatorIndex = SeparatorIndex;
-        var id = Base32.DecodeValidated(_str.AsSpan(separatorIndex + 1));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TypeIdDecoded Decode() => new(GetPrefix(Type), Base32.DecodeValidated(Suffix));
 
-        var type = separatorIndex > 0 ? _str[..separatorIndex] : "";
-        return new TypeIdDecoded(type, id);
+    // Keep only the most recent non-empty prefix per thread, never the full ID.
+    [ThreadStatic]
+    private static string? _lastPrefix;
+
+    private static string GetPrefix(ReadOnlySpan<char> prefix)
+    {
+        if (prefix.IsEmpty)
+            return string.Empty;
+
+        var previous = _lastPrefix;
+        if (previous is not null && prefix.SequenceEqual(previous))
+            return previous;
+
+        return _lastPrefix = prefix.ToString();
     }
 
     /// <summary>
@@ -204,6 +214,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     ///   type    uuid suffix (base32)
     /// </code>
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TypeId Parse(string input)
     {
         if (TryParse(input, out var result))
@@ -250,6 +261,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     ///   type    uuid suffix (base32)
     /// </code>
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(string input, out TypeId result)
     {
         // The suffix has a fixed length, so the separator (if any) can only be at one position.
@@ -258,7 +270,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
         {
             if (typeLength < 1 || typeLength > TypeIdConstants.MaxTypeLength || input[typeLength] != '_')
                 return Error(out result);
-            if (TypeIdParser.ValidateType(input.AsSpan(0, typeLength)) is not TypeIdParser.TypeError.None)
+            if (!TypeIdParser.IsValidPrefix(input, typeLength))
                 return Error(out result);
         }
         else if (input.Length != TypeIdConstants.IdLength)
