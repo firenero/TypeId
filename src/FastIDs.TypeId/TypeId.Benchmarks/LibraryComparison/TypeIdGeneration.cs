@@ -31,11 +31,9 @@ public class TypeIdGeneration
     {
         _prefix = _prefixFull[..PrefixLength];
 
-#if NET10_0_OR_GREATER
 #pragma warning disable CS0618 // Type or member is obsolete
         TypeSafeId.TypeId<Entity>.SetPrefix(_prefix);
 #pragma warning restore CS0618 // Type or member is obsolete
-#endif
     }
 
     [Benchmark(Baseline = true)]
@@ -62,13 +60,11 @@ public class TypeIdGeneration
         return global::TypeId.TypeId.NewTypeId(_prefix);
     }
 
-#if NET10_0_OR_GREATER
     [Benchmark]
     public TypeSafeId.TypeId<Entity> TypeSafeIdBenchmark()
     {
-        return TypeSafeId.TypeId<Entity>.Create();
+        return TypeSafeId.TypeId.Create<Entity>();
     }
 
     public record Entity;
-#endif
 }

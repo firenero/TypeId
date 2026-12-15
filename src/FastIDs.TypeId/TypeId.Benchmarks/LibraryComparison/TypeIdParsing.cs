@@ -36,11 +36,9 @@ public class TypeIdParsing
         var prefix = _prefixFull[..PrefixLength];
         _typeIdString = TypeId.FromUuidV7(prefix, _uuidV7).ToString();
 
-#if NET10_0_OR_GREATER
 #pragma warning disable CS0618 // Type or member is obsolete
         TypeSafeId.TypeId<Entity>.SetPrefix(prefix);
 #pragma warning restore CS0618 // Type or member is obsolete
-#endif
     }
 
     [Benchmark(Baseline = true)]
@@ -82,7 +80,6 @@ public class TypeIdParsing
         return typeId;
     }
 
-#if NET10_0_OR_GREATER
     [Benchmark]
     public TypeSafeId.TypeId<Entity> TypeSafeIdParse()
     {
@@ -97,5 +94,4 @@ public class TypeIdParsing
     }
 
     public record Entity;
-#endif
 }

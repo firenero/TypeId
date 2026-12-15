@@ -18,9 +18,7 @@ public class TypeIdString
     private TypeIdDecoded _fastIdTypeIdDecoded;
     private TcKs.TypeId.TypeId _tcKsTypeId;
     private global::TypeId.TypeId _cbuctokTypeId;
-#if NET10_0_OR_GREATER
     private TypeSafeId.TypeId<Entity> _typeSafeIdTypeId;
-#endif
     
     public TypeIdString()
     {
@@ -45,13 +43,11 @@ public class TypeIdString
         _fastIdTypeId = _fastIdTypeIdDecoded.Encode();
         _tcKsTypeId = new TcKs.TypeId.TypeId(prefix, _uuidV7);
         _cbuctokTypeId = new global::TypeId.TypeId(prefix, _uuidV7);
-#if NET10_0_OR_GREATER
         _typeSafeIdTypeId = new TypeSafeId.TypeId<Entity>(_uuidV7);
 
 #pragma warning disable CS0618 // Type or member is obsolete
         global::TypeSafeId.TypeId<Entity>.SetPrefix(prefix);
 #pragma warning restore CS0618 // Type or member is obsolete
-#endif
     }
 
     [Benchmark(Baseline = true)]
@@ -78,7 +74,6 @@ public class TypeIdString
         return _cbuctokTypeId.ToString();
     }
 
-#if NET10_0_OR_GREATER
     [Benchmark]
     public string TypeSafeId()
     {
@@ -86,5 +81,4 @@ public class TypeIdString
     }
 
     public record Entity;
-#endif
 }
