@@ -1,8 +1,8 @@
 ﻿using System.ComponentModel;
-using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text.Unicode;
+using System.Text;
 
 namespace FastIDs.TypeId;
 
@@ -77,8 +77,17 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// <remarks>
     /// This method ignores <paramref name="format"/> and <paramref name="provider"/> parameters.
     /// </remarks>
-    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => 
-        destination.TryWrite($"{_str}", out charsWritten);
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (_str.TryCopyTo(destination))
+        {
+            charsWritten = _str.Length;
+            return true;
+        }
+
+        charsWritten = 0;
+        return false;
+    }
 
     /// <summary>
     /// Tries to format the value of the current instance into the provided span of bytes in UTF-8 encoding.
@@ -91,8 +100,18 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// <remarks>
     /// This method ignores <paramref name="format"/> and <paramref name="provider"/> parameters.
     /// </remarks>
-    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => 
-        Utf8.TryWrite(utf8Destination, $"{_str}", out bytesWritten);
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        // TypeId is always ASCII, so every char is encoded as exactly one byte.
+        if (utf8Destination.Length < _str.Length)
+        {
+            bytesWritten = 0;
+            return false;
+        }
+
+        Ascii.FromUtf16(_str, utf8Destination, out bytesWritten);
+        return true;
+    }
 
     /// <summary>
     /// A type component of the TypeId.
@@ -108,18 +127,23 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// Decodes the TypeId into components <see cref="TypeIdDecoded"/> struct.
     /// </summary>
     /// <returns>Decoded TypeId.</returns>
-    public TypeIdDecoded Decode()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TypeIdDecoded Decode() => new(GetPrefix(Type), Base32.DecodeValidated(Suffix));
+
+    // Keep only the most recent non-empty prefix per thread, never the full ID.
+    [ThreadStatic]
+    private static string? _lastPrefix;
+
+    private static string GetPrefix(ReadOnlySpan<char> prefix)
     {
-        var idSpan = _str.AsSpan(SeparatorIndex + 1);
-        Span<byte> decoded = stackalloc byte[Base32Constants.DecodedLength];
+        if (prefix.IsEmpty)
+            return string.Empty;
 
-        var canDecode = Base32.TryDecode(idSpan, decoded);
-        Debug.Assert(canDecode, "Id is not a valid Base32 string. Should never happen because it was validated before.");
+        var previous = _lastPrefix;
+        if (previous is not null && prefix.SequenceEqual(previous))
+            return previous;
 
-        TypeIdParser.FormatUuidBytes(decoded);
-
-        var type = SeparatorIndex > 0 ? _str[..SeparatorIndex] : "";
-        return new TypeIdDecoded(type, new Guid(decoded));
+        return _lastPrefix = prefix.ToString();
     }
 
     /// <summary>
@@ -190,7 +214,18 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     ///   type    uuid suffix (base32)
     /// </code>
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TypeId Parse(string input)
+    {
+        if (TryParse(input, out var result))
+            return result;
+
+        ThrowParseError(input);
+        return default;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowParseError(string input)
     {
         var separatorIdx = input.LastIndexOf('_');
         if (separatorIdx == 0)
@@ -209,10 +244,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
         if (idSpan[0] > '7')
             throw new FormatException("The maximum possible suffix for TypeId is '7zzzzzzzzzzzzzzzzzzzzzzzzz'");
 
-        if (!Base32.IsValid(idSpan))
-            throw new FormatException("Id is not a valid Base32 string.");
-
-        return new(input);
+        throw new FormatException("Id is not a valid Base32 string.");
     }
 
     /// <summary>
@@ -229,21 +261,25 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     ///   type    uuid suffix (base32)
     /// </code>
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(string input, out TypeId result)
     {
-        var separatorIdx = input.LastIndexOf('_');
-        if (separatorIdx is 0 or > TypeIdConstants.MaxTypeLength)
+        // The suffix has a fixed length, so the separator (if any) can only be at one position.
+        var typeLength = input.Length - TypeIdConstants.IdLength - 1;
+        if (typeLength >= 0)
+        {
+            if (typeLength < 1 || typeLength > TypeIdConstants.MaxTypeLength || input[typeLength] != '_')
+                return Error(out result);
+            if (!TypeIdParser.IsValidPrefix(input, typeLength))
+                return Error(out result);
+        }
+        else if (input.Length != TypeIdConstants.IdLength)
+        {
             return Error(out result);
-        
-        var typeSpan = separatorIdx != -1 ? input.AsSpan(0, separatorIdx) : ReadOnlySpan<char>.Empty;
-        if (TypeIdParser.ValidateType(typeSpan) is not TypeIdParser.TypeError.None)
-            return Error(out result);
+        }
 
-        var idSpan = input.AsSpan(separatorIdx + 1);
-        if (idSpan.Length != TypeIdConstants.IdLength || idSpan[0] > '7')
-            return Error(out result);
-
-        if (!Base32.IsValid(idSpan))
+        var idSpan = input.AsSpan(input.Length - TypeIdConstants.IdLength);
+        if (idSpan[0] > '7' || !Base32.IsValid(idSpan))
             return Error(out result);
 
         result = new(input);
@@ -254,7 +290,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
 
     public override bool Equals(object? obj) => obj is TypeId other && Equals(other);
 
-    public override int GetHashCode() => _str.GetHashCode();
+    public override int GetHashCode() => _str?.GetHashCode() ?? 0;
 
     public static bool operator ==(TypeId left, TypeId right) => left.Equals(right);
 

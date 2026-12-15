@@ -8,7 +8,7 @@ namespace FastIDs.TypeId.Benchmarks.LibraryComparison;
 [MarkdownExporterAttribute.Default]
 public class TypeIdRetrieveFlow
 {
-    [Params(0, 5, 10, 30, 63)]
+    [Params(0, 5, 15, 63)]
     public int PrefixLength;
 
     private string _typeIdString = "";
@@ -35,7 +35,9 @@ public class TypeIdRetrieveFlow
         var prefix = _prefixFull[..PrefixLength];
         _typeIdString = TypeId.FromUuidV7(prefix, _uuidV7).ToString();
 
+#pragma warning disable CS0618 // Type or member is obsolete
         TypeSafeId.TypeId<Entity>.SetPrefix(prefix);
+#pragma warning restore CS0618 // Type or member is obsolete
     }
     
     [Benchmark(Baseline = true)]
