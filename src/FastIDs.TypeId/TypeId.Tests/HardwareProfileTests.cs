@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace TypeIdTests;
@@ -13,7 +14,8 @@ public class HardwareProfileTests
         if (expected is null)
             return;
 
-        var actual = Avx512F.IsSupported ? "avx512"
+        var actual = AdvSimd.Arm64.IsSupported ? "arm64"
+            : Avx512F.IsSupported ? "avx512"
             : Avx2.IsSupported ? "avx2"
             : Avx.IsSupported ? "avx"
             : Sse41.IsSupported ? "sse41"
@@ -29,12 +31,13 @@ public class HardwareProfileTests
         // Native depends on the runner. Capped profiles must reach their intended paths.
         if (expected == "native")
         {
+            if (AdvSimd.Arm64.IsSupported)
+                return;
+
             if (!Avx512BW.IsSupported)
                 TestContext.Progress.WriteLine("::warning::AVX-512 BW prefix validation was not exercised on this runner.");
-#if NET10_0_OR_GREATER
             if (!Avx512Vbmi.VL.IsSupported)
                 TestContext.Progress.WriteLine("::warning::AVX-512 VBMI Base32 lookups were not exercised on this runner.");
-#endif
             return;
         }
 
