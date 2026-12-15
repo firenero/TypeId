@@ -63,7 +63,7 @@ public class TypeIdGeneration
     [Benchmark]
     public TypeSafeId.TypeId<Entity> TypeSafeIdBenchmark()
     {
-        return TypeSafeId.TypeId.Create<Entity>();
+        return TypeSafeId.TypeId<Entity>.Create();
     }
 
     public record Entity;
