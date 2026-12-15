@@ -127,13 +127,23 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// Decodes the TypeId into components <see cref="TypeIdDecoded"/> struct.
     /// </summary>
     /// <returns>Decoded TypeId.</returns>
-    public TypeIdDecoded Decode()
-    {
-        var separatorIndex = SeparatorIndex;
-        var id = Base32.DecodeValidated(_str.AsSpan(separatorIndex + 1));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TypeIdDecoded Decode() => new(GetPrefix(Type), Base32.DecodeValidated(Suffix));
 
-        var type = separatorIndex > 0 ? _str[..separatorIndex] : "";
-        return new TypeIdDecoded(type, id);
+    // Keep only the most recent non-empty prefix per thread, never the full ID.
+    [ThreadStatic]
+    private static string? _lastPrefix;
+
+    private static string GetPrefix(ReadOnlySpan<char> prefix)
+    {
+        if (prefix.IsEmpty)
+            return string.Empty;
+
+        var previous = _lastPrefix;
+        if (previous is not null && prefix.SequenceEqual(previous))
+            return previous;
+
+        return _lastPrefix = prefix.ToString();
     }
 
     /// <summary>

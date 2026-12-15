@@ -35,7 +35,7 @@ internal static class Base32
         }
 
         GetBigEndianBits(id, out var hi, out var lo);
-        EncodeImpl(hi, lo, ref MemoryMarshal.GetReference(output), ref MemoryMarshal.GetReference(Base32Constants.Alphabet.AsSpan()));
+        EncodeScalar(hi, lo, MemoryMarshal.AsBytes(output), ScalarPairs.Utf16);
         return Base32Constants.EncodedLength;
     }
 
@@ -54,7 +54,7 @@ internal static class Base32
         }
 
         GetBigEndianBits(id, out var hi, out var lo);
-        EncodeImpl(hi, lo, ref MemoryMarshal.GetReference(utf8Output), ref MemoryMarshal.GetReference(Base32Constants.Utf8Alphabet));
+        EncodeScalar(hi, lo, utf8Output, ScalarPairs.Utf8);
         return Base32Constants.EncodedLength;
     }
 
@@ -146,44 +146,56 @@ internal static class Base32
             (byte)(lo >> 56), (byte)(lo >> 48), (byte)(lo >> 40), (byte)(lo >> 32),
             (byte)(lo >> 24), (byte)(lo >> 16), (byte)(lo >> 8), (byte)lo);
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EncodeImpl<TChar>(ulong hi, ulong lo, ref TChar o, ref TChar alpha) where TChar : unmanaged
+    // Each 10-bit index selects two consecutive digits, stored in native byte
+    // order so both UTF-16 and UTF-8 can use the same unaligned writes.
+    private static class ScalarPairs
     {
-        // alpha points to a 32-entry alphabet and every index below is masked to 0..31.
-        // Note: avoid generic-math conversions (TChar.CreateTruncating) here - they don't get inlined in a method this size.
+        public static readonly uint[] Utf16 = Build<char, uint>(Base32Constants.Alphabet);
+        public static readonly ushort[] Utf8 = Build<byte, ushort>(Base32Constants.Utf8Alphabet);
 
-        // 128 bits are encoded as 26 chars: first char holds 3 bits, the rest hold 5 bits each.
-        o = Unsafe.Add(ref alpha, (int)(hi >> 61));
-        Unsafe.Add(ref o, 1) = Unsafe.Add(ref alpha, (int)(hi >> 56) & 31);
-        Unsafe.Add(ref o, 2) = Unsafe.Add(ref alpha, (int)(hi >> 51) & 31);
-        Unsafe.Add(ref o, 3) = Unsafe.Add(ref alpha, (int)(hi >> 46) & 31);
-        Unsafe.Add(ref o, 4) = Unsafe.Add(ref alpha, (int)(hi >> 41) & 31);
-        Unsafe.Add(ref o, 5) = Unsafe.Add(ref alpha, (int)(hi >> 36) & 31);
-        Unsafe.Add(ref o, 6) = Unsafe.Add(ref alpha, (int)(hi >> 31) & 31);
-        Unsafe.Add(ref o, 7) = Unsafe.Add(ref alpha, (int)(hi >> 26) & 31);
-        Unsafe.Add(ref o, 8) = Unsafe.Add(ref alpha, (int)(hi >> 21) & 31);
-        Unsafe.Add(ref o, 9) = Unsafe.Add(ref alpha, (int)(hi >> 16) & 31);
-        Unsafe.Add(ref o, 10) = Unsafe.Add(ref alpha, (int)(hi >> 11) & 31);
-        Unsafe.Add(ref o, 11) = Unsafe.Add(ref alpha, (int)(hi >> 6) & 31);
-        Unsafe.Add(ref o, 12) = Unsafe.Add(ref alpha, (int)(hi >> 1) & 31);
-        Unsafe.Add(ref o, 13) = Unsafe.Add(ref alpha, (int)((hi << 4) | (lo >> 60)) & 31);
-        Unsafe.Add(ref o, 14) = Unsafe.Add(ref alpha, (int)(lo >> 55) & 31);
-        Unsafe.Add(ref o, 15) = Unsafe.Add(ref alpha, (int)(lo >> 50) & 31);
-        Unsafe.Add(ref o, 16) = Unsafe.Add(ref alpha, (int)(lo >> 45) & 31);
-        Unsafe.Add(ref o, 17) = Unsafe.Add(ref alpha, (int)(lo >> 40) & 31);
-        Unsafe.Add(ref o, 18) = Unsafe.Add(ref alpha, (int)(lo >> 35) & 31);
-        Unsafe.Add(ref o, 19) = Unsafe.Add(ref alpha, (int)(lo >> 30) & 31);
-        Unsafe.Add(ref o, 20) = Unsafe.Add(ref alpha, (int)(lo >> 25) & 31);
-        Unsafe.Add(ref o, 21) = Unsafe.Add(ref alpha, (int)(lo >> 20) & 31);
-        Unsafe.Add(ref o, 22) = Unsafe.Add(ref alpha, (int)(lo >> 15) & 31);
-        Unsafe.Add(ref o, 23) = Unsafe.Add(ref alpha, (int)(lo >> 10) & 31);
-        Unsafe.Add(ref o, 24) = Unsafe.Add(ref alpha, (int)(lo >> 5) & 31);
-        Unsafe.Add(ref o, 25) = Unsafe.Add(ref alpha, (int)lo & 31);
+        private static TPair[] Build<T, TPair>(ReadOnlySpan<T> alphabet)
+            where T : unmanaged where TPair : unmanaged
+        {
+            var pairs = new TPair[1024];
+            var digits = MemoryMarshal.Cast<TPair, T>(pairs.AsSpan());
+            for (var i = 0; i < pairs.Length; i++)
+            {
+                digits[2 * i] = alphabet[i >> 5];
+                digits[2 * i + 1] = alphabet[i & 31];
+            }
+            return pairs;
+        }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EncodeScalar<T>(ulong hi, ulong lo, Span<byte> output, T[] pairs) where T : unmanaged
+    {
+        ref var table = ref MemoryMarshal.GetArrayDataReference(pairs);
+        ref var dest = ref MemoryMarshal.GetReference(output);
+        // The first pair carries eight bits. Pair six straddles the two halves.
+        WritePair(ref dest, 0, ref table, hi >> 56);
+        WritePair(ref dest, 1, ref table, hi >> 46);
+        WritePair(ref dest, 2, ref table, hi >> 36);
+        WritePair(ref dest, 3, ref table, hi >> 26);
+        WritePair(ref dest, 4, ref table, hi >> 16);
+        WritePair(ref dest, 5, ref table, hi >> 6);
+        WritePair(ref dest, 6, ref table, (hi << 4) | (lo >> 60));
+        WritePair(ref dest, 7, ref table, lo >> 50);
+        WritePair(ref dest, 8, ref table, lo >> 40);
+        WritePair(ref dest, 9, ref table, lo >> 30);
+        WritePair(ref dest, 10, ref table, lo >> 20);
+        WritePair(ref dest, 11, ref table, lo >> 10);
+        WritePair(ref dest, 12, ref table, lo);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WritePair<T>(ref byte output, int offset, ref T table, ulong bits) where T : unmanaged =>
+        Unsafe.WriteUnaligned(ref Unsafe.Add(ref output, offset * Unsafe.SizeOf<T>()), Unsafe.Add(ref table, (int)bits & 1023));
 
     /// <summary>
     /// Decodes an already validated suffix (see <see cref="IsValid"/>) into a UUID.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Guid DecodeValidated(ReadOnlySpan<char> input)
     {
         if (input.Length != Base32Constants.EncodedLength)
@@ -237,16 +249,13 @@ internal static class Base32
         }
 
         ref var s = ref MemoryMarshal.GetReference(input);
-        var d13 = Dec(ref s, 13);
-        var hi = (Dec(ref s, 0) << 61) | (Dec(ref s, 1) << 56) | (Dec(ref s, 2) << 51) | (Dec(ref s, 3) << 46)
-                 | (Dec(ref s, 4) << 41) | (Dec(ref s, 5) << 36) | (Dec(ref s, 6) << 31) | (Dec(ref s, 7) << 26)
-                 | (Dec(ref s, 8) << 21) | (Dec(ref s, 9) << 16) | (Dec(ref s, 10) << 11) | (Dec(ref s, 11) << 6)
-                 | (Dec(ref s, 12) << 1) | (d13 >> 4);
-        var lo = (d13 << 60) | (Dec(ref s, 14) << 55) | (Dec(ref s, 15) << 50) | (Dec(ref s, 16) << 45)
-                 | (Dec(ref s, 17) << 40) | (Dec(ref s, 18) << 35) | (Dec(ref s, 19) << 30) | (Dec(ref s, 20) << 25)
-                 | (Dec(ref s, 21) << 20) | (Dec(ref s, 22) << 15) | (Dec(ref s, 23) << 10) | (Dec(ref s, 24) << 5)
-                 | Dec(ref s, 25);
-
+        var middle = DecodePair(ref s, 6);
+        var hi = (DecodePair(ref s, 0) << 56) | (DecodePair(ref s, 1) << 46)
+               | (DecodePair(ref s, 2) << 36) | (DecodePair(ref s, 3) << 26)
+               | (DecodePair(ref s, 4) << 16) | (DecodePair(ref s, 5) << 6) | (middle >> 4);
+        var lo = (middle << 60) | (DecodePair(ref s, 7) << 50) | (DecodePair(ref s, 8) << 40)
+               | (DecodePair(ref s, 9) << 30) | (DecodePair(ref s, 10) << 20)
+               | (DecodePair(ref s, 11) << 10) | DecodePair(ref s, 12);
         return FromBigEndianBits(hi, lo);
     }
 
@@ -276,8 +285,31 @@ internal static class Base32
         return ((quads & Vector128.Create(0xfffffUL)) << 20) | (quads >>> 32);
     }
 
+    private static class ScalarDecoder
+    {
+        public static readonly ushort[] Pairs = Build();
+
+        private static ushort[] Build()
+        {
+            var pairs = new ushort[128 * 128];
+            Array.Fill(pairs, ushort.MaxValue);
+            var alphabet = Base32Constants.Alphabet;
+            for (var i = 0; i < 1024; i++)
+                pairs[alphabet[i >> 5] | (alphabet[i & 31] << 7)] = (ushort)i;
+            return pairs;
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong Dec(ref char s, int i) => Base32Constants.DecodingTable[(byte)Unsafe.Add(ref s, i)];
+    private static ulong DecodePair(ref char start, int index)
+    {
+        ref var chars = ref Unsafe.Add(ref start, index * 2);
+        var word = Unsafe.ReadUnaligned<uint>(ref Unsafe.As<char, byte>(ref chars));
+        if (!BitConverter.IsLittleEndian)
+            word = (word >> 16) | (word << 16);
+        // Close the nine-bit gap between the two seven-bit ASCII codes.
+        return ScalarDecoder.Pairs[(word | (word >> 9)) & 0x3fff];
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsValid(ReadOnlySpan<char> input)
@@ -306,7 +338,25 @@ internal static class Base32
             return Vector256.Equals(matches, Vector256<byte>.Zero) == Vector256<byte>.Zero;
         }
 
-        return !input.ContainsAnyExcept(Base32Constants.AlphabetValues);
+        // Check all four UTF-16 lanes for non-ASCII bits before packing pairs.
+        // The last read overlaps the previous one by two chars.
+        ref var bytes = ref Unsafe.As<char, byte>(ref MemoryMarshal.GetReference(input));
+        var all = Unsafe.ReadUnaligned<ulong>(ref bytes)
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 8))
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 16))
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 24))
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 32))
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 40))
+                | Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, 44));
+        if ((all & 0xff80ff80ff80ff80UL) != 0)
+            return false;
+
+        ref var s = ref MemoryMarshal.GetReference(input);
+        var values = DecodePair(ref s, 0) | DecodePair(ref s, 1) | DecodePair(ref s, 2)
+                   | DecodePair(ref s, 3) | DecodePair(ref s, 4) | DecodePair(ref s, 5)
+                   | DecodePair(ref s, 6) | DecodePair(ref s, 7) | DecodePair(ref s, 8)
+                   | DecodePair(ref s, 9) | DecodePair(ref s, 10) | DecodePair(ref s, 11) | DecodePair(ref s, 12);
+        return values < 1024;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

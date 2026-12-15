@@ -36,6 +36,39 @@ internal static class TypeIdParser
         return TypeError.None;
     }
 
+    private static bool IsValidScalar(ReadOnlySpan<char> type)
+    {
+        if (type.Length < 4)
+            return ValidateType(type) == TypeError.None;
+        if (type[0] == '_' || type[^1] == '_')
+            return false;
+
+        ref var start = ref Unsafe.As<char, byte>(ref MemoryMarshal.GetReference(type));
+        if (type.Length < 8)
+            return InvalidLetters(ref start, (type.Length - 4) * 2) == 0;
+
+        var last = (type.Length - 8) * 2;
+        ulong invalid = 0;
+        for (var i = 0; i < last; i += 16)
+            invalid |= InvalidLetters(ref Unsafe.Add(ref start, i), 8);
+        return (invalid | InvalidLetters(ref Unsafe.Add(ref start, last), 8)) == 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong InvalidLetters(ref byte start, int offset)
+    {
+        var a = Unsafe.ReadUnaligned<ulong>(ref start);
+        var b = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref start, offset));
+        var nonAscii = (a | b) & 0xff80ff80ff80ff80UL;
+        var chars = a | (b << 8);
+        // Eight independent ASCII lanes. The inclusive range '_'..'z' has
+        // exactly one hole. Subtracting one flags any zero byte after XOR.
+        const ulong ones = 0x0101010101010101UL;
+        var outside = ~(chars + ones * (128 - '_')) | (chars + ones * (127 - 'z'));
+        var backtick = (chars ^ (ones * '`')) - ones;
+        return nonAscii | ((outside | backtick) & (ones * 128));
+    }
+
     public enum TypeError
     {
         None,
@@ -60,7 +93,7 @@ internal static class TypeIdParser
     public static bool IsValidPrefix(string input, int length)
     {
         if (!Vector256.IsHardwareAccelerated && !Sse2.IsSupported)
-            return ValidateType(input.AsSpan(0, length)) == TypeError.None;
+            return IsValidScalar(input.AsSpan(0, length));
 
         if (input[0] == '_' || input[length - 1] == '_')
             return false;

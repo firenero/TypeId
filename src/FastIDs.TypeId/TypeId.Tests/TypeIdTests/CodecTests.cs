@@ -9,6 +9,55 @@ namespace TypeIdTests.TypeIdTests;
 public class CodecTests
 {
     [Test]
+    public void DecodedValues_KeepDistinctPrefixesAcrossReads()
+    {
+        var left = TypeId.FromUuidV7("line_item", Guid.Empty).Encode().Decode();
+        var right = TypeId.FromUuidV7("line_user", Guid.Empty).Encode().Decode();
+        Assert.AreEqual("line_item", left.Type);
+        Assert.AreEqual("line_user", right.Type);
+        Assert.AreEqual("line_item", left.Type);
+        Assert.IsTrue(left.HasType("line_item"));
+        Assert.IsFalse(left.HasType("line_user".AsSpan()));
+        Assert.AreNotEqual(left, right);
+        Assert.Less(TypeIdDecoded.Comparers.Lex.Compare(left, right), 0);
+        Assert.Less(TypeIdDecoded.Comparers.Timestamp.Compare(left, right), 0);
+        Assert.AreNotEqual(default(TypeIdDecoded), TypeId.FromUuidV7("", Guid.Empty).Encode().Decode());
+    }
+
+    [Test]
+    public void Prefix_OnlyAcceptsLettersAndInternalUnderscores()
+    {
+        var chars = TypeId.FromUuidV7(new string('a', 17), Guid.Empty).ToString().ToCharArray();
+        for (var i = 0; i <= char.MaxValue; i++)
+        {
+            chars[6] = (char)i;
+            var valid = i is >= 'a' and <= 'z' or '_';
+            if (TypeId.TryParse(new string(chars), out _) != valid)
+                Assert.Fail($"Unexpected result for U+{i:X4}");
+        }
+    }
+
+    [Test]
+    public void DecodedValues_WithChangingPrefixes_FormatIntoCallerBuffers()
+    {
+        Span<char> chars = stackalloc char[90];
+        Span<byte> bytes = stackalloc byte[90];
+        for (var i = 0; i <= 63; i++)
+        {
+            var original = TypeId.FromUuidV7(new string('x', i), Guid.NewGuid());
+            var text = original.ToString();
+            var decoded = TypeId.Parse(text).Decode();
+            Assert.AreEqual(original.Id, decoded.Id);
+            Assert.AreEqual(original, decoded);
+            Assert.AreEqual(original.GetHashCode(), decoded.GetHashCode());
+            Assert.IsTrue(decoded.TryFormat(chars, out var count, default, null));
+            Assert.AreEqual(text, chars[..count].ToString());
+            Assert.IsTrue(decoded.TryFormat(bytes, out count, default, null));
+            Assert.AreEqual(text, Encoding.ASCII.GetString(bytes[..count]));
+        }
+    }
+
+    [Test]
     public void SuffixWrites_StayInsideUnalignedDestinations()
     {
         var id = TypeId.FromUuidV7("line_item", new Guid("01890a5d-ac96-774b-bcce-b302099a8057"));
