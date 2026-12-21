@@ -11,14 +11,38 @@ on:
     paths:
       - 'src/FastIDs.TypeId/**'
       - '.github/workflows/build-core.yml'
+  # No path filter: the required "Core CI" check must report on every pull request.
+  # The changes job skips the build jobs when a pull request doesn't touch Core.
   pull_request:
     branches: [ main ]
-    paths:
-      - 'src/FastIDs.TypeId/**'
-      - '.github/workflows/build-core.yml'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PATHS: '^(src/FastIDs\.TypeId/|\.github/workflows/build-core\.yml$)'
+        shell: bash
+        run: |
+          # Pushes are already filtered by the trigger's paths.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -qE "$PATHS" <<< "$files"; then run=true; else run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -83,6 +107,8 @@ jobs:
           if-no-files-found: error
 
   test-arm64:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v3
@@ -97,6 +123,8 @@ jobs:
         run: dotnet test src/FastIDs.TypeId/TypeId.Tests --no-build -c Release -e TYPEID_TEST_PROFILE=scalar -e DOTNET_EnableHWIntrinsic=0
 
   native-aot:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -119,6 +147,23 @@ jobs:
           set -euo pipefail
           dotnet publish ./TypeId.Core/TypeId.Core.csproj -c Release -r linux-x64 -f $TARGET_FRAMEWORK /p:PublishAot=true -o ./native-artifacts
           ls -la ./native-artifacts
+
+  # The check that branch protection requires. Skipped jobs count as passed.
+  ci:
+    name: Core CI
+    if: always()
+    needs: [changes, build, test-arm64, native-aot]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        shell: bash
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then exit 1; fi
+          done
 
   pack-and-push:
     runs-on: ubuntu-latest
