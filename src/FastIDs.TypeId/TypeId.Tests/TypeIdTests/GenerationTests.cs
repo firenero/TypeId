@@ -1,5 +1,6 @@
 ﻿using System;
 using FastIDs.TypeId;
+using FastIDs.TypeId.Uuid;
 using FluentAssertions;
 
 namespace TypeIdTests.TypeIdTests;
@@ -22,6 +23,39 @@ public class GenerationTests
 
         typeId.Type.Should().Be(type);
         typeId.Id.Should().NotBeEmpty();
+    }
+
+    [Test]
+    public void New_TwoIdsPerMillisecond_TimestampDoesNotRunAhead()
+    {
+        // Two IDs per millisecond are far below the counter capacity, so the timestamp must follow the clock.
+        var generator = new UuidGenerator();
+        var last = Guid.Empty;
+        for (var i = 0; i < 50; i++)
+        {
+            var millisecond = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+            generator.New();
+            last = generator.New();
+            while (DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond == millisecond) { }
+        }
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        UuidDecoder.DecodeTimestamp(last).Should().BeLessThanOrEqualTo(now + 1);
+    }
+
+    [Test]
+    public void New_BurstOfIds_TimestampStaysNearTheClock()
+    {
+        // The counter seed is below 2048 and the counter holds 12 bits, so the timestamp
+        // moves ahead of the clock by at most one millisecond per 2048 IDs.
+        const int count = 200_000;
+        var generator = new UuidGenerator();
+        var last = Guid.Empty;
+        for (var i = 0; i < count; i++)
+            last = generator.New();
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        UuidDecoder.DecodeTimestamp(last).Should().BeLessThanOrEqualTo(now + count / 2048 + 1);
     }
 
     [TestCaseSource(nameof(InvalidTypes))]

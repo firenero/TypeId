@@ -11,7 +11,9 @@ namespace FastIDs.TypeId.Uuid;
 // All timestamps of type `long` in this class are Unix milliseconds unless stated otherwise.
 internal sealed class UuidGenerator
 {
-    private const int SequenceBitSize = 7;
+    // The counter fills the 12-bit rand_a field (RFC 9562, section 6.2, method 1), as in UUIDNext.
+    // Its seed is below 2048, so at least 2048 IDs fit in a millisecond before the timestamp is moved ahead.
+    private const int SequenceBitSize = 12;
     private const int SequenceMaxValue = (1 << SequenceBitSize) - 1;
     private const int RandomBufferSize = 256;
 
