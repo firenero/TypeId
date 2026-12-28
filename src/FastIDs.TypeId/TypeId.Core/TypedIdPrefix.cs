@@ -1,0 +1,205 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
+namespace FastIDs.TypeId;
+
+/// <summary>
+/// Everything that precedes the suffix in IDs of one entity: the type and the separator, or nothing if the type is empty.
+/// </summary>
+/// <remarks>
+/// It's not generic on purpose. The runtime shares generic code between all reference type arguments, so every access
+/// to something that depends on T needs a runtime lookup there. The generic structs only have to look up the instance of this class.
+/// <br/><br/>
+/// The prefix is always followed by the 26 characters of the suffix, both in the input and in the output. This makes it possible
+/// to compare and copy whole vectors of up to 26 elements without handling the tail. The prefix is padded to support it.
+/// </remarks>
+internal sealed class TypedIdPrefix
+{
+    private const int MaxLength = TypeIdConstants.MaxTypeLength + 1;
+
+    [InlineArray(MaxLength)]
+    private struct Chars
+    {
+        private ushort _first;
+    }
+
+    [InlineArray(MaxLength)]
+    private struct Bytes
+    {
+        private byte _first;
+    }
+
+    public readonly string Type;
+
+    /// <summary>
+    /// Length of the type and the separator.
+    /// </summary>
+    public readonly int Length;
+
+    // The vectors are read past the end of the prefix, but never past the end of these buffers.
+    // Their size is a multiple of the vector size.
+    private readonly Chars _utf16;
+    private readonly Chars _utf16Mask;
+    private readonly Bytes _utf8;
+
+    public TypedIdPrefix(string type, Type entity)
+    {
+        Validate(type, entity);
+
+        Type = type;
+        Length = type.Length == 0 ? 0 : type.Length + 1;
+        for (var i = 0; i < Length; i++)
+        {
+            var c = i < type.Length ? type[i] : '_';
+            _utf16[i] = c;
+            _utf16Mask[i] = ushort.MaxValue;
+            _utf8[i] = (byte)c;
+        }
+    }
+
+    private static void Validate(string? type, Type entity)
+    {
+        string? error = null;
+        if (type is null)
+            error = "Type can't be null.";
+        else if (type.Length > TypeIdConstants.MaxTypeLength)
+            error = $"Type can be at most {TypeIdConstants.MaxTypeLength} characters long.";
+        else if (TypeIdParser.ValidateType(type) is var typeError and not TypeIdParser.TypeError.None)
+            error = typeError.ToErrorMessage();
+
+        if (error is not null)
+            throw new FormatException($"{entity}.{nameof(ITypeIdEntity.TypeIdPrefix)} is not a valid TypeId type. {error}");
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="value"/> consists of the prefix and 26 more characters.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Matches(string value)
+    {
+        if (value.Length != Length + TypeIdConstants.IdLength)
+            return false;
+
+        ref var start = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(value.AsSpan()));
+        ref var prefix = ref Unsafe.As<Chars, ushort>(ref Unsafe.AsRef(in _utf16));
+        ref var mask = ref Unsafe.As<Chars, ushort>(ref Unsafe.AsRef(in _utf16Mask));
+
+        if (Vector512.IsHardwareAccelerated && Length >= 32)
+        {
+            // Two overlapping blocks cover every prefix up to 64 characters.
+            var last = (nuint)Length - 32;
+            var difference = (Vector512.LoadUnsafe(ref start) ^ Vector512.LoadUnsafe(ref prefix))
+                           | (Vector512.LoadUnsafe(ref start, last) ^ Vector512.LoadUnsafe(ref prefix, last));
+            return difference == Vector512<ushort>.Zero;
+        }
+
+        if (Vector256.IsHardwareAccelerated)
+        {
+            for (nuint i = 0; i < (uint)Length; i += 16)
+            {
+                var difference = Vector256.LoadUnsafe(ref start, i) ^ Vector256.LoadUnsafe(ref prefix, i);
+                if ((difference & Vector256.LoadUnsafe(ref mask, i)) != Vector256<ushort>.Zero)
+                    return false;
+            }
+            return true;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (nuint i = 0; i < (uint)Length; i += 8)
+            {
+                var difference = Vector128.LoadUnsafe(ref start, i) ^ Vector128.LoadUnsafe(ref prefix, i);
+                if ((difference & Vector128.LoadUnsafe(ref mask, i)) != Vector128<ushort>.Zero)
+                    return false;
+            }
+            return true;
+        }
+
+        return MemoryMarshal.CreateReadOnlySpan(ref start, Length).SequenceEqual(MemoryMarshal.CreateReadOnlySpan(ref prefix, Length));
+    }
+
+    /// <summary>
+    /// Writes the prefix. Elements after the prefix that belong to the suffix can be overwritten with garbage, so the suffix must be written later.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CopyTo(ref char destination)
+    {
+        ref var output = ref Unsafe.As<char, ushort>(ref destination);
+        ref var prefix = ref Unsafe.As<Chars, ushort>(ref Unsafe.AsRef(in _utf16));
+        if (Vector512.IsHardwareAccelerated && Length >= 32)
+        {
+            var last = (nuint)Length - 32;
+            Vector512.LoadUnsafe(ref prefix).StoreUnsafe(ref output);
+            Vector512.LoadUnsafe(ref prefix, last).StoreUnsafe(ref output, last);
+            return;
+        }
+
+        for (nuint i = 0; i < (uint)Length; i += 16)
+        {
+            if (Vector256.IsHardwareAccelerated)
+            {
+                Vector256.LoadUnsafe(ref prefix, i).StoreUnsafe(ref output, i);
+            }
+            else
+            {
+                Vector128.LoadUnsafe(ref prefix, i).StoreUnsafe(ref output, i);
+                Vector128.LoadUnsafe(ref prefix, i + 8).StoreUnsafe(ref output, i + 8);
+            }
+        }
+    }
+
+    /// <inheritdoc cref="CopyTo(ref char)"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CopyTo(ref byte utf8Destination)
+    {
+        ref var prefix = ref Unsafe.As<Bytes, byte>(ref Unsafe.AsRef(in _utf8));
+        for (nuint i = 0; i < (uint)Length; i += 16)
+            Vector128.LoadUnsafe(ref prefix, i).StoreUnsafe(ref utf8Destination, i);
+    }
+
+    public string Format(Guid id) =>
+        string.Create(Length + Base32Constants.EncodedLength, new FormatState(this, id), static (span, state) => state.Prefix.Write(state.Id, span));
+
+    // A tuple with a reference type would make string.Create use shared generic code.
+    private readonly struct FormatState(TypedIdPrefix prefix, Guid id)
+    {
+        public readonly TypedIdPrefix Prefix = prefix;
+        public readonly Guid Id = id;
+    }
+
+    public bool TryFormat(in Guid id, Span<char> destination, out int charsWritten)
+    {
+        if (destination.Length < Length + Base32Constants.EncodedLength)
+        {
+            charsWritten = 0;
+            return false;
+        }
+
+        Write(id, destination);
+        charsWritten = Length + Base32Constants.EncodedLength;
+        return true;
+    }
+
+    public bool TryFormat(in Guid id, Span<byte> utf8Destination, out int bytesWritten)
+    {
+        if (utf8Destination.Length < Length + Base32Constants.EncodedLength)
+        {
+            bytesWritten = 0;
+            return false;
+        }
+
+        CopyTo(ref MemoryMarshal.GetReference(utf8Destination));
+        Base32.Encode(id, utf8Destination[Length..]);
+        bytesWritten = Length + Base32Constants.EncodedLength;
+        return true;
+    }
+
+    // The length of the destination must be checked by the caller.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Write(in Guid id, Span<char> destination)
+    {
+        CopyTo(ref MemoryMarshal.GetReference(destination));
+        Base32.Encode(id, destination[Length..]);
+    }
+}

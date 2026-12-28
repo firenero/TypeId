@@ -9,7 +9,7 @@ namespace FastIDs.TypeId;
 [StructLayout(LayoutKind.Auto)]
 public readonly struct TypeIdDecoded : IEquatable<TypeIdDecoded>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeIdDecoded>, IComparable
 {
-    private static readonly UuidGenerator UuidGenerator = new();
+    internal static readonly UuidGenerator UuidGenerator = new();
 
     /// <summary>
     /// The type part of the TypeId.
@@ -58,6 +58,28 @@ public readonly struct TypeIdDecoded : IEquatable<TypeIdDecoded>, ISpanFormattab
     /// </summary>
     /// <returns>A TypeId struct that contains the encoded TypeId.</returns>
     public TypeId Encode() => new(ToString());
+
+    /// <summary>
+    /// Converts the TypeId to <see cref="TypeIdDecoded{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <returns>The same TypeId that is known to be an ID of <typeparamref name="T"/> at compile time.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the TypeId has a type different from the type of <typeparamref name="T"/> or is the default value.</exception>
+    public TypeIdDecoded<T> ToTyped<T>() where T : ITypeIdEntity
+    {
+        if (!TryToTyped<T>(out var result))
+            TypedId.ThrowTypeMismatch(Type is null ? null : ToString(), result.Type);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Tries to convert the TypeId to <see cref="TypeIdDecoded{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <param name="result">Contains the converted TypeId if the method returns true.</param>
+    /// <returns><c>true</c> if the TypeId has the type of <typeparamref name="T"/>; otherwise, <c>false</c>.</returns>
+    public bool TryToTyped<T>(out TypeIdDecoded<T> result) where T : ITypeIdEntity => TypeIdDecoded<T>.TryConvert(this, out result);
 
     /// <summary>
     /// Returns a value indicating whether the TypeId has the specified type.

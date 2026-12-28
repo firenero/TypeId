@@ -130,6 +130,28 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TypeIdDecoded Decode() => new(GetPrefix(Type), Base32.DecodeValidated(Suffix));
 
+    /// <summary>
+    /// Converts the TypeId to <see cref="TypeId{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <returns>The same TypeId that is known to be an ID of <typeparamref name="T"/> at compile time.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the TypeId has a type different from the type of <typeparamref name="T"/> or is the default value.</exception>
+    public TypeId<T> ToTyped<T>() where T : ITypeIdEntity
+    {
+        if (!TryToTyped<T>(out var result))
+            TypedId.ThrowTypeMismatch(_str, result.Type);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Tries to convert the TypeId to <see cref="TypeId{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <param name="result">Contains the converted TypeId if the method returns true.</param>
+    /// <returns><c>true</c> if the TypeId has the type of <typeparamref name="T"/>; otherwise, <c>false</c>.</returns>
+    public bool TryToTyped<T>(out TypeId<T> result) where T : ITypeIdEntity => TypeId<T>.TryConvert(_str, out result);
+
     // Keep only the most recent non-empty prefix per thread, never the full ID.
     [ThreadStatic]
     private static string? _lastPrefix;
@@ -225,7 +247,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     }
 
     [DoesNotReturn]
-    private static void ThrowParseError(string input)
+    internal static void ThrowParseError(string input)
     {
         var separatorIdx = input.LastIndexOf('_');
         if (separatorIdx == 0)

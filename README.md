@@ -215,6 +215,50 @@ Get the creation timestamp (part of the UUIDv7 component):
 DateTimeOffset timestamp = typeIdDecoded.GetTimestamp();
 ```
 
+### Typed IDs: `TypeId<T>` and `TypeIdDecoded<T>`
+
+`TypeId<T>` and `TypeIdDecoded<T>` know the entity they belong to at compile time, so it's impossible to pass an order ID where a user ID is expected.
+
+Declare the type part of the ID (prefix) by implementing `ITypeIdEntity`:
+```csharp
+public class User : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "user";
+
+    public TypeId<User> Id { get; init; }
+}
+```
+
+If you don't want to reference the library from your entities, use an empty marker class instead, e.g. `TypeId<UserId>`.
+
+The API is the same as for the regular types, but there is no need to pass or check the type:
+```csharp
+TypeIdDecoded<User> decoded = TypeId<User>.New();
+TypeIdDecoded<User> fromUuid = TypeId<User>.FromUuidV7(new Guid("01890a5d-ac96-774b-bcce-b302099a8057"));
+
+TypeId<User> userId = decoded.Encode();
+TypeId<User> parsed = TypeId<User>.Parse("user_01h455vb4pex5vsknk084sn02q");
+TypeId<User>.Parse("order_01h455vb4pex5vsknk084sn02q"); // throws FormatException, TryParse returns false
+
+TypeId<Order> orderId = userId; // doesn't compile
+bool isSame = userId == orderId; // doesn't compile
+```
+
+Convert between typed and regular IDs explicitly:
+```csharp
+TypeId untyped = userId.ToUntyped();
+TypeId<User> typed = untyped.ToTyped<User>(); // throws InvalidOperationException if it's not a user ID
+bool isUser = untyped.TryToTyped<User>(out TypeId<User> result);
+```
+
+Most operations are faster than the ones of the regular types because the type is validated only once. 
+The exception is parsing and formatting inside of generic code (e.g. `Repository<T>` calling `TypeId<T>.Parse`): when `T` is a class,
+.NET has to look up the type at run time, which adds up to about 10 ns.
+`TypeIdDecoded<T>` stores only the UUID, so it takes 16 bytes instead of 24. All IDs of `T` have the same type, so comparison of 
+`TypeIdDecoded<T>` always orders them by the UUID and ignores `TypeIdDecoded.Comparers.Default`.
+
+The System.Text.Json and Entity Framework Core packages described below don't support typed IDs yet.
+
 ### Json Serialization
 
 NuGet packages are available for working with JSON. 

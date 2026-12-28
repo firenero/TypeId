@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using FastIDs.TypeId;
+using FluentAssertions;
+
+namespace TypeIdTests.TypeIdTests;
+
+public class User : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "user";
+}
+
+public class UserSettings : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "user_settings";
+}
+
+public class Order : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "order";
+}
+
+public class ZeroId : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "zeroid";
+}
+
+public class MaxId : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "maxid";
+}
+
+public class PrefixId : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "prefix";
+}
+
+// Generic code is shared between classes, but it's compiled separately for every struct.
+public struct StructId : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "type";
+}
+
+public class LongestId : ITypeIdEntity
+{
+    public static string TypeIdPrefix { get; } = new('a', 63);
+}
+
+public class UnderscoreId : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "pre_fix";
+}
+
+public class NoPrefix : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "";
+}
+
+public class InvalidPrefix : ITypeIdEntity
+{
+    public static string TypeIdPrefix => "Invalid";
+}
+
+/// <summary>
+/// Runs the shared test cases through the typed IDs. Every fixture covers the cases of its type.
+/// </summary>
+[TestFixture(typeof(NoPrefix))]
+[TestFixture(typeof(ZeroId))]
+[TestFixture(typeof(MaxId))]
+[TestFixture(typeof(PrefixId))]
+[TestFixture(typeof(StructId))]
+[TestFixture(typeof(LongestId))]
+[TestFixture(typeof(UnderscoreId))]
+public class TypedIdSpecTests<T> where T : ITypeIdEntity
+{
+    private static IEnumerable<TestCaseData> ValidIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! == T.TypeIdPrefix);
+
+    private static IEnumerable<TestCaseData> OtherTypeIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! != T.TypeIdPrefix);
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void Parse_ValidId(string typeIdStr, Guid expectedGuid, string expectedType)
+    {
+        var typeId = TypeId<T>.Parse(typeIdStr);
+        TypeId<T>.TryParse(typeIdStr, out var tryParsed).Should().BeTrue();
+
+        tryParsed.Should().Be(typeId);
+        typeId.ToString().Should().Be(typeIdStr);
+        typeId.Type.Should().Be(expectedType);
+        typeId.Suffix.ToString().Should().Be(typeIdStr[^26..]);
+        typeId.Decode().Id.Should().Be(expectedGuid);
+    }
+
+    [TestCaseSource(nameof(OtherTypeIds))]
+    public void Parse_OtherType(string typeIdStr, Guid expectedGuid, string actualType)
+    {
+        TypeId<T>.TryParse(typeIdStr, out var typeId).Should().BeFalse();
+        typeId.Should().Be(default(TypeId<T>));
+
+        FluentActions.Invoking(() => TypeId<T>.Parse(typeIdStr)).Should().Throw<FormatException>()
+            .WithMessage($"Expected TypeId of type '{T.TypeIdPrefix}' but got '{actualType}'.");
+    }
+
+    [TestCaseSource(typeof(TestCases), nameof(TestCases.InvalidIds))]
+    public void Parse_InvalidId(string typeIdStr)
+    {
+        TypeId<T>.TryParse(typeIdStr, out var typeId).Should().BeFalse();
+        typeId.Should().Be(default(TypeId<T>));
+
+        var typedError = FluentActions.Invoking(() => TypeId<T>.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
+        var untypedError = FluentActions.Invoking(() => TypeId.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
+        typedError.Message.Should().Be(untypedError.Message);
+    }
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void Encoded_Format(string typeIdStr, Guid expectedGuid, string expectedType) => VerifyFormat(TypeId<T>.Parse(typeIdStr), typeIdStr);
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void Decoded_Format(string typeIdStr, Guid expectedGuid, string expectedType) => VerifyFormat(TypeId<T>.FromUuidV7(expectedGuid), typeIdStr);
+
+    private static void VerifyFormat<TId>(TId id, string expected) where TId : ISpanFormattable, IUtf8SpanFormattable
+    {
+        id.ToString().Should().Be(expected);
+        id.ToString("", null).Should().Be(expected);
+        $"{id}".Should().Be(expected);
+
+        var chars = new char[expected.Length];
+        id.TryFormat(chars, out var charsWritten, "", null).Should().BeTrue();
+        charsWritten.Should().Be(expected.Length);
+        new string(chars).Should().Be(expected);
+        id.TryFormat(chars.AsSpan(1), out charsWritten, "", null).Should().BeFalse();
+        charsWritten.Should().Be(0);
+
+        var bytes = new byte[expected.Length];
+        id.TryFormat(bytes, out var bytesWritten, "", null).Should().BeTrue();
+        bytesWritten.Should().Be(expected.Length);
+        Encoding.UTF8.GetString(bytes).Should().Be(expected);
+        id.TryFormat(bytes.AsSpan(1), out bytesWritten, "", null).Should().BeFalse();
+        bytesWritten.Should().Be(0);
+    }
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void Decoded_Components(string typeIdStr, Guid expectedGuid, string expectedType)
+    {
+        var decoded = TypeIdDecoded<T>.FromUuidV7(expectedGuid);
+        var suffix = typeIdStr[^26..];
+
+        decoded.Type.Should().Be(expectedType);
+        decoded.Id.Should().Be(expectedGuid);
+        decoded.GetSuffix().Should().Be(suffix);
+
+        var chars = new char[26];
+        decoded.GetSuffix(chars).Should().Be(26);
+        new string(chars).Should().Be(suffix);
+
+        var bytes = new byte[26];
+        decoded.GetSuffix(bytes).Should().Be(26);
+        Encoding.UTF8.GetString(bytes).Should().Be(suffix);
+
+        decoded.Encode().Should().Be(TypeId<T>.Parse(typeIdStr));
+    }
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void Untyped_RoundTrip(string typeIdStr, Guid expectedGuid, string expectedType)
+    {
+        var untyped = TypeId.Parse(typeIdStr);
+        untyped.ToTyped<T>().ToUntyped().Should().Be(untyped);
+        untyped.TryToTyped<T>(out var typed).Should().BeTrue();
+        typed.ToString().Should().Be(typeIdStr);
+
+        var untypedDecoded = untyped.Decode();
+        untypedDecoded.ToTyped<T>().ToUntyped().Should().Be(untypedDecoded);
+        untypedDecoded.TryToTyped<T>(out var typedDecoded).Should().BeTrue();
+        typedDecoded.ToString().Should().Be(typeIdStr);
+    }
+
+    [TestCaseSource(nameof(OtherTypeIds))]
+    public void Untyped_OtherType(string typeIdStr, Guid expectedGuid, string expectedType)
+    {
+        var untyped = TypeId.Parse(typeIdStr);
+        untyped.TryToTyped<T>(out var typed).Should().BeFalse();
+        typed.Should().Be(default(TypeId<T>));
+        FluentActions.Invoking(() => untyped.ToTyped<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+
+        var untypedDecoded = untyped.Decode();
+        untypedDecoded.TryToTyped<T>(out var typedDecoded).Should().BeFalse();
+        typedDecoded.Should().Be(default(TypeIdDecoded<T>));
+        FluentActions.Invoking(() => untypedDecoded.ToTyped<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+    }
+
+    [Test]
+    public void New_CreatesUniqueIncreasingIds()
+    {
+        var first = TypeId<T>.New();
+        var second = TypeIdDecoded<T>.New();
+
+        first.GetTimestamp().Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(1));
+        first.Should().BeLessThan(second);
+        first.Encode().Should().BeLessThan(second.Encode());
+    }
+
+    [TestCaseSource(nameof(ValidIds))]
+    public void TypeConverter_RoundTrip(string typeIdStr, Guid expectedGuid, string expectedType)
+    {
+        var converter = TypeDescriptor.GetConverter(typeof(TypeId<T>));
+        converter.CanConvertFrom(typeof(string)).Should().BeTrue();
+        converter.CanConvertTo(typeof(string)).Should().BeTrue();
+        converter.ConvertFromInvariantString(typeIdStr).Should().Be(TypeId<T>.Parse(typeIdStr));
+        converter.ConvertToInvariantString(TypeId<T>.Parse(typeIdStr)).Should().Be(typeIdStr);
+
+        converter = TypeDescriptor.GetConverter(typeof(TypeIdDecoded<T>));
+        converter.CanConvertFrom(typeof(string)).Should().BeTrue();
+        converter.CanConvertTo(typeof(string)).Should().BeTrue();
+        converter.ConvertFromInvariantString(typeIdStr).Should().Be(TypeId<T>.FromUuidV7(expectedGuid));
+        converter.ConvertToInvariantString(TypeId<T>.FromUuidV7(expectedGuid)).Should().Be(typeIdStr);
+    }
+}
+
+[TestFixture]
+public class TypedIdTests
+{
+    private const string Suffix = "01h455vb4pex5vsknk084sn02q";
+
+    [TestCase("user_settings_" + Suffix)]
+    [TestCase("use_" + Suffix)]
+    [TestCase("users_" + Suffix)]
+    [TestCase("usex_" + Suffix)]
+    [TestCase("ser_" + Suffix)]
+    [TestCase(Suffix)]
+    public void Parse_SimilarType_Rejected(string input)
+    {
+        TypeId<User>.TryParse(input, out _).Should().BeFalse();
+        TypeId.Parse(input).TryToTyped<User>(out _).Should().BeFalse();
+        TypeId.Parse(input).Decode().TryToTyped<User>(out _).Should().BeFalse();
+    }
+
+    [Test]
+    public void Parse_PrefixOfTheType_Rejected() => TypeId<UserSettings>.TryParse("user_" + Suffix, out _).Should().BeFalse();
+
+    [Test]
+    public void Parse_Null()
+    {
+        TypeId<User>.TryParse(null, out _).Should().BeFalse();
+        FluentActions.Invoking(() => TypeId<User>.Parse(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Test]
+    public void InvalidPrefix_ExplainsTheProblem()
+    {
+        FluentActions.Invoking(() => TypeId<InvalidPrefix>.Parse("user_" + Suffix)).Should().Throw<TypeInitializationException>()
+            .WithInnerException<FormatException>().WithMessage("*InvalidPrefix.TypeIdPrefix is not a valid TypeId type. Type must contain only*");
+        FluentActions.Invoking(() => TypeIdDecoded<InvalidPrefix>.New().ToString()).Should().Throw<TypeInitializationException>()
+            .WithInnerException<FormatException>();
+    }
+
+    [TestCase(null)]
+    [TestCase("User")]
+    [TestCase("_user")]
+    [TestCase("user_")]
+    [TestCase("usér")]
+    [TestCase("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")]
+    public void Prefix_InvalidType_Throws(string? type) =>
+        FluentActions.Invoking(() => new TypedIdPrefix(type!, typeof(User))).Should().Throw<FormatException>().WithMessage("*User.TypeIdPrefix*");
+
+    // The prefix is compared and copied by whole vectors, so check that every length works and nothing around the ID is affected.
+    [Test]
+    public void Prefix_EveryLength([Range(0, 63)] int typeLength)
+    {
+        var type = new string(Enumerable.Range(0, typeLength).Select(i => (char)('a' + i % 26)).ToArray());
+        var id = new Guid("01890a5d-ac96-774b-bcce-b302099a8057");
+        var expected = typeLength == 0 ? Suffix : $"{type}_{Suffix}";
+        var prefix = new TypedIdPrefix(type, typeof(User));
+
+        prefix.Matches(expected).Should().BeTrue();
+        prefix.Matches(expected + "0").Should().BeFalse();
+        prefix.Matches("a" + expected).Should().BeFalse();
+        prefix.Matches(expected[1..]).Should().BeFalse();
+        for (var i = 0; i < prefix.Length; i++)
+        {
+            // The second character has the same low byte.
+            foreach (var other in new[] { 'z', (char)(expected[i] + 0x100) })
+            {
+                if (other == expected[i])
+                    continue;
+                var changed = expected.ToCharArray();
+                changed[i] = other;
+                prefix.Matches(new string(changed)).Should().BeFalse();
+            }
+        }
+
+        prefix.Format(id).Should().Be(expected);
+
+        const int margin = 40;
+        var chars = Enumerable.Repeat('#', expected.Length + 2 * margin).ToArray();
+        prefix.TryFormat(id, chars.AsSpan(margin, expected.Length), out var charsWritten).Should().BeTrue();
+        charsWritten.Should().Be(expected.Length);
+        new string(chars).Should().Be(new string('#', margin) + expected + new string('#', margin));
+
+        var bytes = Enumerable.Repeat((byte)'#', expected.Length + 2 * margin).ToArray();
+        prefix.TryFormat(id, bytes.AsSpan(margin, expected.Length), out var bytesWritten).Should().BeTrue();
+        bytesWritten.Should().Be(expected.Length);
+        Encoding.ASCII.GetString(bytes).Should().Be(new string('#', margin) + expected + new string('#', margin));
+
+        prefix.TryFormat(id, new char[expected.Length - 1], out _).Should().BeFalse();
+        prefix.TryFormat(id, new byte[expected.Length - 1], out _).Should().BeFalse();
+    }
+
+    // Differences in every byte of the UUID are differences in every position of the suffix.
+    [Test]
+    public void EqualityAndComparison_SameAsUntyped()
+    {
+        var random = new Random(42);
+        for (var bit = 0; bit < 128; bit++)
+        {
+            var bytes = new byte[16];
+            random.NextBytes(bytes);
+            var left = TypeId<User>.FromUuidV7(new Guid(bytes, true));
+            bytes[bit / 8] ^= (byte)(1 << (bit % 8));
+            var right = TypeId<User>.FromUuidV7(new Guid(bytes, true));
+
+            Verify(left, right, Math.Sign(left.ToUntyped().CompareTo(right.ToUntyped())));
+            Verify(left, TypeId<User>.FromUuidV7(left.Id), 0);
+        }
+
+        static void Verify(TypeIdDecoded<User> left, TypeIdDecoded<User> right, int order)
+        {
+            var (encodedLeft, encodedRight) = (left.Encode(), right.Encode());
+
+            Math.Sign(left.CompareTo(right)).Should().Be(order);
+            Math.Sign(left.CompareTo((object)right)).Should().Be(order);
+            Math.Sign(encodedLeft.CompareTo(encodedRight)).Should().Be(order);
+            Math.Sign(encodedLeft.CompareTo((object)encodedRight)).Should().Be(order);
+            Math.Sign(encodedLeft.ToUntyped().CompareTo(encodedRight.ToUntyped())).Should().Be(order);
+
+            (left == right, left != right, left.Equals((object)right)).Should().Be((order == 0, order != 0, order == 0));
+            (left < right, left <= right, left > right, left >= right).Should().Be((order < 0, order <= 0, order > 0, order >= 0));
+            (encodedLeft == encodedRight, encodedLeft != encodedRight, encodedLeft.Equals((object)encodedRight)).Should().Be((order == 0, order != 0, order == 0));
+            (encodedLeft < encodedRight, encodedLeft <= encodedRight, encodedLeft > encodedRight, encodedLeft >= encodedRight)
+                .Should().Be((order < 0, order <= 0, order > 0, order >= 0));
+
+            if (order == 0)
+            {
+                left.GetHashCode().Should().Be(right.GetHashCode());
+                encodedLeft.GetHashCode().Should().Be(encodedRight.GetHashCode());
+            }
+        }
+    }
+
+    [Test]
+    public void OtherEntity_NotEqual()
+    {
+        var id = Guid.NewGuid();
+
+        TypeId<User>.FromUuidV7(id).Equals((object)TypeId<Order>.FromUuidV7(id)).Should().BeFalse();
+        TypeId<User>.FromUuidV7(id).Encode().Equals((object)TypeId<Order>.FromUuidV7(id).Encode()).Should().BeFalse();
+        FluentActions.Invoking(() => TypeId<User>.FromUuidV7(id).CompareTo(TypeId<Order>.FromUuidV7(id))).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => TypeId<User>.FromUuidV7(id).Encode().CompareTo(TypeId<Order>.FromUuidV7(id).Encode())).Should().Throw<ArgumentException>();
+        TypeId<User>.FromUuidV7(id).CompareTo(null).Should().Be(1);
+        TypeId<User>.FromUuidV7(id).Encode().CompareTo(null).Should().Be(1);
+    }
+
+    [Test]
+    public void DictionaryKey()
+    {
+        var ids = Enumerable.Range(0, 1000).Select(_ => TypeId<User>.New()).ToArray();
+        var decoded = ids.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        var encoded = ids.Select((id, i) => (id: id.Encode(), i)).ToDictionary(x => x.id, x => x.i);
+        encoded.Add(default, -1);
+
+        for (var i = 0; i < ids.Length; i++)
+        {
+            decoded[TypeId<User>.FromUuidV7(ids[i].Id)].Should().Be(i);
+            encoded[TypeId<User>.Parse(ids[i].ToString())].Should().Be(i);
+        }
+        encoded[default].Should().Be(-1);
+    }
+
+    [Test]
+    public void GetHashCode_IdsWithSameGuidHashCode_AreDifferent()
+    {
+        var ids = Enumerable.Range(0, 1000).Select(i => TypeId<User>.FromUuidV7(new Guid(i, 0, 0, BitConverter.GetBytes((long)i)))).ToArray();
+        ids.Select(x => x.Id.GetHashCode()).Distinct().Should().HaveCount(1);
+
+        ids.Select(x => x.GetHashCode()).Distinct().Should().HaveCountGreaterThan(990);
+        ids.Select(x => x.Encode().GetHashCode()).Distinct().Should().HaveCountGreaterThan(990);
+    }
+
+    [Test]
+    public void Default_Encoded()
+    {
+        var id = default(TypeId<User>);
+
+        id.ToString().Should().BeEmpty();
+        $"{id}".Should().BeEmpty();
+        id.TryFormat(new byte[1], out var bytesWritten, "", null).Should().BeTrue();
+        bytesWritten.Should().Be(0);
+        id.Type.Should().Be("user");
+        id.ToUntyped().Should().Be(default(TypeId));
+        id.GetHashCode().Should().Be(0);
+        FluentActions.Invoking(() => id.Decode()).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => id.Suffix.Length).Should().Throw<InvalidOperationException>();
+
+        var other = TypeId<User>.New().Encode();
+        (id == default).Should().BeTrue();
+        (id == other).Should().BeFalse();
+        (other == id).Should().BeFalse();
+        (id < other).Should().BeTrue();
+        (other > id).Should().BeTrue();
+        id.CompareTo(default).Should().Be(0);
+    }
+
+    [Test]
+    public void Default_Decoded_IsZeroUuid()
+    {
+        default(TypeIdDecoded<User>).ToString().Should().Be("user_00000000000000000000000000");
+        Unsafe.SizeOf<TypeIdDecoded<User>>().Should().Be(Unsafe.SizeOf<Guid>());
+    }
+
+    [Test]
+    public void Default_Untyped_CannotBeConverted()
+    {
+        default(TypeId).TryToTyped<User>(out _).Should().BeFalse();
+        default(TypeId).TryToTyped<NoPrefix>(out _).Should().BeFalse();
+        default(TypeIdDecoded).TryToTyped<User>(out _).Should().BeFalse();
+        default(TypeIdDecoded).TryToTyped<NoPrefix>(out _).Should().BeFalse();
+        FluentActions.Invoking(() => default(TypeId).ToTyped<User>()).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => default(TypeIdDecoded).ToTyped<User>()).Should().Throw<InvalidOperationException>();
+    }
+}
