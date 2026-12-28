@@ -8,7 +8,7 @@ namespace FastIDs.TypeId;
 /// <summary>
 /// <see cref="TypeId"/> that can only contain IDs of <typeparamref name="T"/>. IDs of different entities can't be mixed up at compile time.
 /// </summary>
-/// <typeparam name="T">Entity the ID belongs to. It declares the type part of the ID.</typeparam>
+/// <typeparam name="T">Entity the ID belongs to. It must declare the type part of the ID with <see cref="TypeIdAttribute"/>.</typeparam>
 /// <remarks>
 /// Example TypeId format:
 /// <code>
@@ -21,10 +21,9 @@ namespace FastIDs.TypeId;
 [TypeConverter(typeof(TypedIdTypeConverter))]
 [StructLayout(LayoutKind.Auto)]
 public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeId<T>>, IComparable, ITypedIdParser
-    where T : ITypeIdEntity
 {
     // Statics of this type are cheaper to access from shared generic code than statics of another generic type.
-    private static readonly TypedIdPrefix Prefix = new(T.TypeIdPrefix, typeof(T));
+    private static readonly TypedIdPrefix Prefix = TypedIdPrefix.Of(typeof(T));
 
     private readonly string? _str;
 

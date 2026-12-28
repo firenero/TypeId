@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -58,6 +59,17 @@ internal sealed class TypedIdPrefix
         }
     }
 
+    /// <summary>
+    /// Creates the prefix declared by <see cref="TypeIdAttribute"/> of the entity.
+    /// </summary>
+    public static TypedIdPrefix Of(Type entity)
+    {
+        var attribute = entity.GetCustomAttribute<TypeIdAttribute>(inherit: false)
+            ?? throw new InvalidOperationException($"{entity} doesn't declare its TypeId type. Add [TypeId(\"...\")] attribute to it.");
+
+        return new(attribute.Type, entity);
+    }
+
     private static void Validate(string? type, Type entity)
     {
         string? error = null;
@@ -69,7 +81,7 @@ internal sealed class TypedIdPrefix
             error = typeError.ToErrorMessage();
 
         if (error is not null)
-            throw new FormatException($"{entity}.{nameof(ITypeIdEntity.TypeIdPrefix)} is not a valid TypeId type. {error}");
+            throw new FormatException($"[TypeId] attribute of {entity} has an invalid type. {error}");
     }
 
     /// <summary>

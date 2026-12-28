@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using FastIDs.TypeId;
@@ -9,61 +10,49 @@ using FluentAssertions;
 
 namespace TypeIdTests.TypeIdTests;
 
-public class User : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "user";
-}
+[TypeId("user")]
+public class User;
 
-public class UserSettings : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "user_settings";
-}
+[TypeId("user_settings")]
+public class UserSettings;
 
-public class Order : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "order";
-}
+[TypeId("order")]
+public class Order;
 
-public class ZeroId : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "zeroid";
-}
+[TypeId("zeroid")]
+public class ZeroId;
 
-public class MaxId : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "maxid";
-}
+[TypeId("maxid")]
+public class MaxId;
 
-public class PrefixId : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "prefix";
-}
+[TypeId("prefix")]
+public class PrefixId;
 
 // Generic code is shared between classes, but it's compiled separately for every struct.
-public struct StructId : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "type";
-}
+[TypeId("type")]
+public struct StructId;
 
-public class LongestId : ITypeIdEntity
-{
-    public static string TypeIdPrefix { get; } = new('a', 63);
-}
+[TypeId("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+public class LongestId;
 
-public class UnderscoreId : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "pre_fix";
-}
+[TypeId("pre_fix")]
+public class UnderscoreId;
 
-public class NoPrefix : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "";
-}
+[TypeId("")]
+public class NoPrefix;
 
-public class InvalidPrefix : ITypeIdEntity
-{
-    public static string TypeIdPrefix => "Invalid";
-}
+[TypeId("Invalid")]
+public class InvalidPrefix;
+
+public class NoAttribute;
+
+public class DerivedUser : User;
+
+[TypeId("admin")]
+public class Admin : User;
+
+[TypeId("animal")]
+public interface IAnimal;
 
 /// <summary>
 /// Runs the shared test cases through the typed IDs. Every fixture covers the cases of its type.
@@ -75,11 +64,13 @@ public class InvalidPrefix : ITypeIdEntity
 [TestFixture(typeof(StructId))]
 [TestFixture(typeof(LongestId))]
 [TestFixture(typeof(UnderscoreId))]
-public class TypedIdSpecTests<T> where T : ITypeIdEntity
+public class TypedIdSpecTests<T>
 {
-    private static IEnumerable<TestCaseData> ValidIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! == T.TypeIdPrefix);
+    private static readonly string EntityType = typeof(T).GetCustomAttribute<TypeIdAttribute>()!.Type;
 
-    private static IEnumerable<TestCaseData> OtherTypeIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! != T.TypeIdPrefix);
+    private static IEnumerable<TestCaseData> ValidIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! == EntityType);
+
+    private static IEnumerable<TestCaseData> OtherTypeIds => TestCases.ValidIds.Where(x => (string)x.Arguments[2]! != EntityType);
 
     [TestCaseSource(nameof(ValidIds))]
     public void Parse_ValidId(string typeIdStr, Guid expectedGuid, string expectedType)
@@ -101,7 +92,7 @@ public class TypedIdSpecTests<T> where T : ITypeIdEntity
         typeId.Should().Be(default(TypeId<T>));
 
         FluentActions.Invoking(() => TypeId<T>.Parse(typeIdStr)).Should().Throw<FormatException>()
-            .WithMessage($"Expected TypeId of type '{T.TypeIdPrefix}' but got '{actualType}'.");
+            .WithMessage($"Expected TypeId of type '{EntityType}' but got '{actualType}'.");
     }
 
     [TestCaseSource(typeof(TestCases), nameof(TestCases.InvalidIds))]
@@ -251,10 +242,42 @@ public class TypedIdTests
     public void InvalidPrefix_ExplainsTheProblem()
     {
         FluentActions.Invoking(() => TypeId<InvalidPrefix>.Parse("user_" + Suffix)).Should().Throw<TypeInitializationException>()
-            .WithInnerException<FormatException>().WithMessage("*InvalidPrefix.TypeIdPrefix is not a valid TypeId type. Type must contain only*");
+            .WithInnerException<FormatException>().WithMessage("*attribute of *InvalidPrefix has an invalid type. Type must contain only*");
         FluentActions.Invoking(() => TypeIdDecoded<InvalidPrefix>.New().ToString()).Should().Throw<TypeInitializationException>()
             .WithInnerException<FormatException>();
     }
+
+    [Test]
+    public void NoAttribute_ExplainsTheProblem()
+    {
+        VerifyNoAttribute<NoAttribute>();
+        VerifyNoAttribute<int>();
+        // IDs of the derived class would have the same prefix as IDs of the base class but a different type.
+        VerifyNoAttribute<DerivedUser>();
+
+        static void VerifyNoAttribute<T>()
+        {
+            var expected = $"{typeof(T)} doesn't declare its TypeId type.*";
+            Verify(() => TypeId<T>.Parse("user_" + Suffix));
+            Verify(() => TypeId<T>.TryParse("user_" + Suffix, out _));
+            Verify(() => TypeId<T>.New().ToString());
+            Verify(() => TypeId.Parse("user_" + Suffix).ToTyped<T>());
+            Verify(() => TypeId.Parse("user_" + Suffix).Decode().TryToTyped<T>(out _));
+
+            void Verify(Action action) => FluentActions.Invoking(action).Should().Throw<TypeInitializationException>()
+                .WithInnerException<InvalidOperationException>().WithMessage(expected);
+        }
+    }
+
+    [Test]
+    public void DerivedClass_UsesItsOwnAttribute()
+    {
+        TypeId<Admin>.Parse("admin_" + Suffix).Type.Should().Be("admin");
+        TypeId<Admin>.TryParse("user_" + Suffix, out _).Should().BeFalse();
+    }
+
+    [Test]
+    public void Interface_CanHaveIds() => TypeId<IAnimal>.Parse("animal_" + Suffix).Type.Should().Be("animal");
 
     [TestCase(null)]
     [TestCase("User")]
@@ -263,7 +286,7 @@ public class TypedIdTests
     [TestCase("usér")]
     [TestCase("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")]
     public void Prefix_InvalidType_Throws(string? type) =>
-        FluentActions.Invoking(() => new TypedIdPrefix(type!, typeof(User))).Should().Throw<FormatException>().WithMessage("*User.TypeIdPrefix*");
+        FluentActions.Invoking(() => new TypedIdPrefix(type!, typeof(User))).Should().Throw<FormatException>().WithMessage("*attribute of *User has an invalid type.*");
 
     // The prefix is compared and copied by whole vectors, so check that every length works and nothing around the ID is affected.
     [Test]

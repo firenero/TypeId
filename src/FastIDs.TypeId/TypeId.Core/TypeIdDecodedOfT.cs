@@ -7,17 +7,16 @@ namespace FastIDs.TypeId;
 /// <summary>
 /// <see cref="TypeIdDecoded"/> that can only contain IDs of <typeparamref name="T"/>. IDs of different entities can't be mixed up at compile time.
 /// </summary>
-/// <typeparam name="T">Entity the ID belongs to. It declares the type part of the ID.</typeparam>
+/// <typeparam name="T">Entity the ID belongs to. It must declare the type part of the ID with <see cref="TypeIdAttribute"/>.</typeparam>
 /// <remarks>
 /// Only the UUID is stored, so it has the same size as <see cref="Guid"/> and contains no references.
 /// </remarks>
 [TypeConverter(typeof(TypedIdTypeConverter))]
 [StructLayout(LayoutKind.Auto)]
 public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeIdDecoded<T>>, IComparable, ITypedIdParser
-    where T : ITypeIdEntity
 {
     // Statics of this type are cheaper to access from shared generic code than statics of another generic type.
-    private static readonly TypedIdPrefix Prefix = new(T.TypeIdPrefix, typeof(T));
+    private static readonly TypedIdPrefix Prefix = TypedIdPrefix.Of(typeof(T));
 
     /// <summary>
     /// The type part of the TypeId. It's the same for all IDs of <typeparamref name="T"/>.

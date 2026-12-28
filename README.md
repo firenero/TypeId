@@ -219,17 +219,19 @@ DateTimeOffset timestamp = typeIdDecoded.GetTimestamp();
 
 `TypeId<T>` and `TypeIdDecoded<T>` know the entity they belong to at compile time, so it's impossible to pass an order ID where a user ID is expected.
 
-Declare the type part of the ID (prefix) by implementing `ITypeIdEntity`:
+Declare the type part of the ID (prefix) with the `[TypeId]` attribute:
 ```csharp
-public class User : ITypeIdEntity
+[TypeId("user")]
+public class User
 {
-    public static string TypeIdPrefix => "user";
-
     public TypeId<User> Id { get; init; }
 }
 ```
 
-If you don't want to reference the library from your entities, use an empty marker class instead, e.g. `TypeId<UserId>`.
+The compiler doesn't check that the attribute is present and its value is valid. If they aren't, parsing and formatting of the IDs throw
+`TypeInitializationException` with the explanation in `InnerException`. The attribute is not inherited, so a derived class needs its own one.
+
+If you can't or don't want to add the attribute to an entity, add it to an empty marker class instead and use e.g. `TypeId<UserId>`.
 
 The API is the same as for the regular types, but there is no need to pass or check the type:
 ```csharp
@@ -251,7 +253,7 @@ TypeId<User> typed = untyped.ToTyped<User>(); // throws InvalidOperationExceptio
 bool isUser = untyped.TryToTyped<User>(out TypeId<User> result);
 ```
 
-Most operations are faster than the ones of the regular types because the type is validated only once. 
+Most operations are faster than the ones of the regular types because the type is validated only once.
 The exception is parsing and formatting inside of generic code (e.g. `Repository<T>` calling `TypeId<T>.Parse`): when `T` is a class,
 .NET has to look up the type at run time, which adds up to about 10 ns.
 `TypeIdDecoded<T>` stores only the UUID, so it takes 16 bytes instead of 24. All IDs of `T` have the same type, so comparison of 

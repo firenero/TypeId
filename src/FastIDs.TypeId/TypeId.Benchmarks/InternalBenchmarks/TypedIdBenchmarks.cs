@@ -14,21 +14,23 @@ namespace FastIDs.TypeId.Benchmarks.InternalBenchmarks;
 /// </remarks>
 [MemoryDiagnoser]
 [MarkdownExporterAttribute.GitHub]
-[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory, BenchmarkLogicalGroupRule.ByParams)]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
 [HideColumns("Error", "StdDev", "Median", "RatioSD", "Alloc Ratio")]
 public class TypedIdBenchmarks
 {
-    [Params(5, 15, 63)]
-    public int PrefixLength;
+    // The length of the prefix changes how it's compared and copied, so the affected operations are also measured with the longest one.
+    private const string LongPrefix = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk";
 
-    private string _string = "";
+    private string _type = "", _string = "", _longString = "";
     private Guid _uuid;
 
     private TypeId _untyped, _untypedCopy, _untypedNext;
     private TypeId<Entity> _typed, _typedCopy, _typedNext;
     private TypeIdDecoded _untypedDecoded, _untypedDecodedCopy, _untypedDecodedNext;
     private TypeIdDecoded<Entity> _typedDecoded, _typedDecodedCopy, _typedDecodedNext;
+    private TypeIdDecoded _untypedLong;
+    private TypeIdDecoded<LongPrefixEntity> _typedLong;
 
     private readonly Dictionary<TypeId, int> _untypedMap = new();
     private readonly Dictionary<TypeId<Entity>, int> _typedMap = new();
@@ -38,27 +40,21 @@ public class TypedIdBenchmarks
     private readonly char[] _chars = new char[128];
     private readonly byte[] _bytes = new byte[128];
 
-    public class Entity : ITypeIdEntity
-    {
-        // Set once per process, before the typed IDs are used for the first time.
-        public static string TypeIdPrefix { get; set; } = "";
-    }
+    [TypeId("order")]
+    public class Entity;
+
+    [TypeId(LongPrefix)]
+    public class LongPrefixEntity;
 
     [GlobalSetup]
     public void Setup()
     {
-        var random = new Random(42);
-        var prefix = string.Create(PrefixLength, random, static (span, random) =>
-        {
-            foreach (ref var c in span)
-                c = (char)random.Next('a', 'z' + 1);
-        });
-        Entity.TypeIdPrefix = prefix;
+        _type = TypeId<Entity>.New().Type;
 
-        _untypedDecoded = TypeId.New(prefix);
+        _untypedDecoded = TypeId.New(_type);
         // The type is usually a different string instance, e.g. when the ID comes from Decode().
-        _untypedDecodedCopy = TypeId.FromUuidV7(new string(prefix), _untypedDecoded.Id);
-        _untypedDecodedNext = TypeId.New(new string(prefix));
+        _untypedDecodedCopy = TypeId.FromUuidV7(new string(_type.AsSpan()), _untypedDecoded.Id);
+        _untypedDecodedNext = TypeId.New(new string(_type.AsSpan()));
         _untyped = _untypedDecoded.Encode();
         _untypedCopy = _untypedDecoded.Encode();
         _untypedNext = _untypedDecodedNext.Encode();
@@ -72,6 +68,10 @@ public class TypedIdBenchmarks
 
         _string = _untyped.ToString();
         _uuid = _untypedDecoded.Id;
+
+        _typedLong = TypeId<LongPrefixEntity>.New();
+        _untypedLong = _typedLong.ToUntyped();
+        _longString = _typedLong.ToString();
 
         for (var i = 0; i < 1000; i++)
         {
@@ -88,13 +88,19 @@ public class TypedIdBenchmarks
 
     // Provides the same guarantee as parsing of the typed ID.
     [Benchmark, BenchmarkCategory("Parse")]
-    public bool Parse_Untyped_HasType() => TypeId.Parse(_string).HasType(Entity.TypeIdPrefix);
+    public bool Parse_Untyped_HasType() => TypeId.Parse(_string).HasType(_type);
 
     [Benchmark, BenchmarkCategory("Parse")]
     public TypeId<Entity> Parse_Typed() => TypeId<Entity>.Parse(_string);
 
     [Benchmark, BenchmarkCategory("Parse")]
     public TypeId<Entity> Parse_Typed_InGenericCode() => ParseGeneric<Entity>(_string);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Parse, long prefix")]
+    public TypeId ParseLongPrefix_Untyped() => TypeId.Parse(_longString);
+
+    [Benchmark, BenchmarkCategory("Parse, long prefix")]
+    public TypeId<LongPrefixEntity> ParseLongPrefix_Typed() => TypeId<LongPrefixEntity>.Parse(_longString);
 
     [Benchmark(Baseline = true), BenchmarkCategory("TryParse")]
     public bool TryParse_Untyped() => TypeId.TryParse(_string, out _);
@@ -118,13 +124,13 @@ public class TypedIdBenchmarks
     public TypeIdDecoded<Entity> Decode_Typed_InGenericCode() => DecodeGeneric(_typed);
 
     [Benchmark(Baseline = true), BenchmarkCategory("New")]
-    public TypeIdDecoded New_Untyped() => TypeId.New(Entity.TypeIdPrefix);
+    public TypeIdDecoded New_Untyped() => TypeId.New(_type);
 
     [Benchmark, BenchmarkCategory("New")]
     public TypeIdDecoded<Entity> New_Typed() => TypeId<Entity>.New();
 
     [Benchmark(Baseline = true), BenchmarkCategory("FromUuidV7")]
-    public TypeIdDecoded FromUuidV7_Untyped() => TypeId.FromUuidV7(Entity.TypeIdPrefix, _uuid);
+    public TypeIdDecoded FromUuidV7_Untyped() => TypeId.FromUuidV7(_type, _uuid);
 
     [Benchmark, BenchmarkCategory("FromUuidV7")]
     public TypeIdDecoded<Entity> FromUuidV7_Typed() => TypeId<Entity>.FromUuidV7(_uuid);
@@ -138,6 +144,12 @@ public class TypedIdBenchmarks
     [Benchmark, BenchmarkCategory("Encode")]
     public TypeId<Entity> Encode_Typed_InGenericCode() => EncodeGeneric(_typedDecoded);
 
+    [Benchmark(Baseline = true), BenchmarkCategory("Encode, long prefix")]
+    public TypeId EncodeLongPrefix_Untyped() => _untypedLong.Encode();
+
+    [Benchmark, BenchmarkCategory("Encode, long prefix")]
+    public TypeId<LongPrefixEntity> EncodeLongPrefix_Typed() => _typedLong.Encode();
+
     [Benchmark(Baseline = true), BenchmarkCategory("Decoded TryFormat")]
     public bool TryFormat_Untyped() => _untypedDecoded.TryFormat(_chars, out _, default, null);
 
@@ -146,6 +158,12 @@ public class TypedIdBenchmarks
 
     [Benchmark, BenchmarkCategory("Decoded TryFormat")]
     public bool TryFormat_Typed_InGenericCode() => TryFormatGeneric(_typedDecoded, _chars);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Decoded TryFormat, long prefix")]
+    public bool TryFormatLongPrefix_Untyped() => _untypedLong.TryFormat(_chars, out _, default, null);
+
+    [Benchmark, BenchmarkCategory("Decoded TryFormat, long prefix")]
+    public bool TryFormatLongPrefix_Typed() => _typedLong.TryFormat(_chars, out _, default, null);
 
     [Benchmark(Baseline = true), BenchmarkCategory("Decoded TryFormat UTF-8")]
     public bool TryFormatUtf8_Untyped() => _untypedDecoded.TryFormat(_bytes, out _, default, null);
@@ -221,15 +239,15 @@ public class TypedIdBenchmarks
     public int DecodedDictionary_Typed() => _typedDecodedMap[_typedDecodedCopy];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static TypeId<T> ParseGeneric<T>(string value) where T : ITypeIdEntity => TypeId<T>.Parse(value);
+    private static TypeId<T> ParseGeneric<T>(string value) => TypeId<T>.Parse(value);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static TypeIdDecoded<T> DecodeGeneric<T>(TypeId<T> id) where T : ITypeIdEntity => id.Decode();
+    private static TypeIdDecoded<T> DecodeGeneric<T>(TypeId<T> id) => id.Decode();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static TypeId<T> EncodeGeneric<T>(TypeIdDecoded<T> id) where T : ITypeIdEntity => id.Encode();
+    private static TypeId<T> EncodeGeneric<T>(TypeIdDecoded<T> id) => id.Encode();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool TryFormatGeneric<T>(TypeIdDecoded<T> id, Span<char> destination) where T : ITypeIdEntity =>
+    private static bool TryFormatGeneric<T>(TypeIdDecoded<T> id, Span<char> destination) =>
         id.TryFormat(destination, out _, default, null);
 }
