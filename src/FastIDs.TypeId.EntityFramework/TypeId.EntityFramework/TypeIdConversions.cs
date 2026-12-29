@@ -61,6 +61,14 @@ internal static class TypeIdConversions
         return id.Id;
     }
 
+    public static Guid TypeIdDecodedToGuid<T>(TypeIdDecoded<T> id)
+    {
+        if (id == default)
+            ThrowTypeMismatch(null, id.Type);
+
+        return id.Id;
+    }
+
     public static TypeIdDecoded GuidToTypeIdDecoded(Guid uuid, string type) =>
         TypeIdDecoded.FromUuidV7(type, uuid, validateType: false);
 
