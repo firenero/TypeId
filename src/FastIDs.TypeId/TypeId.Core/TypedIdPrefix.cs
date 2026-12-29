@@ -87,49 +87,84 @@ internal sealed class TypedIdPrefix
     /// <summary>
     /// Checks that <paramref name="value"/> consists of the prefix and 26 more characters.
     /// </summary>
+    /// <remarks>
+    /// There is no loop on purpose: it makes parsing of IDs with long prefixes slower if AVX-512 is not available.
+    /// Short prefixes are compared from the start, and the mask excludes the suffix. Long prefixes don't need the mask because
+    /// they are covered by blocks counted from both the start and the end. These blocks can overlap.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Matches(string value)
     {
-        if (value.Length != Length + TypeIdConstants.IdLength)
+        var length = Length;
+        if (value.Length != length + TypeIdConstants.IdLength)
             return false;
 
         ref var start = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(value.AsSpan()));
         ref var prefix = ref Unsafe.As<Chars, ushort>(ref Unsafe.AsRef(in _utf16));
         ref var mask = ref Unsafe.As<Chars, ushort>(ref Unsafe.AsRef(in _utf16Mask));
 
-        if (Vector512.IsHardwareAccelerated && Length >= 32)
+        if (Vector512.IsHardwareAccelerated && length >= 32)
         {
-            // Two overlapping blocks cover every prefix up to 64 characters.
-            var last = (nuint)Length - 32;
-            var difference = (Vector512.LoadUnsafe(ref start) ^ Vector512.LoadUnsafe(ref prefix))
-                           | (Vector512.LoadUnsafe(ref start, last) ^ Vector512.LoadUnsafe(ref prefix, last));
+            var last = (nuint)length - 32;
+            var difference = Difference512(ref start, ref prefix, 0) | Difference512(ref start, ref prefix, last);
             return difference == Vector512<ushort>.Zero;
         }
 
         if (Vector256.IsHardwareAccelerated)
         {
-            for (nuint i = 0; i < (uint)Length; i += 16)
+            Vector256<ushort> difference;
+            // Such prefixes are already handled if 512-bit vectors are available.
+            if (!Vector512.IsHardwareAccelerated && length >= 32)
             {
-                var difference = Vector256.LoadUnsafe(ref start, i) ^ Vector256.LoadUnsafe(ref prefix, i);
-                if ((difference & Vector256.LoadUnsafe(ref mask, i)) != Vector256<ushort>.Zero)
-                    return false;
+                var last = (nuint)length - 16;
+                difference = Difference256(ref start, ref prefix, 0) | Difference256(ref start, ref prefix, 16)
+                           | Difference256(ref start, ref prefix, last - 16) | Difference256(ref start, ref prefix, last);
             }
-            return true;
+            else
+            {
+                difference = Difference256(ref start, ref prefix, 0) & Vector256.LoadUnsafe(ref mask);
+                if (length > 16)
+                    difference |= Difference256(ref start, ref prefix, 16) & Vector256.LoadUnsafe(ref mask, 16);
+            }
+            return difference == Vector256<ushort>.Zero;
         }
 
         if (Vector128.IsHardwareAccelerated)
         {
-            for (nuint i = 0; i < (uint)Length; i += 8)
+            Vector128<ushort> difference;
+            if (length <= 16)
             {
-                var difference = Vector128.LoadUnsafe(ref start, i) ^ Vector128.LoadUnsafe(ref prefix, i);
-                if ((difference & Vector128.LoadUnsafe(ref mask, i)) != Vector128<ushort>.Zero)
-                    return false;
+                difference = (Difference128(ref start, ref prefix, 0) & Vector128.LoadUnsafe(ref mask))
+                           | (Difference128(ref start, ref prefix, 8) & Vector128.LoadUnsafe(ref mask, 8));
             }
-            return true;
+            else
+            {
+                var last = (nuint)length - 8;
+                difference = Difference128(ref start, ref prefix, 0) | Difference128(ref start, ref prefix, 8)
+                           | Difference128(ref start, ref prefix, last - 8) | Difference128(ref start, ref prefix, last);
+                if (length > 32)
+                {
+                    difference |= Difference128(ref start, ref prefix, 16) | Difference128(ref start, ref prefix, 24)
+                                | Difference128(ref start, ref prefix, last - 24) | Difference128(ref start, ref prefix, last - 16);
+                }
+            }
+            return difference == Vector128<ushort>.Zero;
         }
 
-        return MemoryMarshal.CreateReadOnlySpan(ref start, Length).SequenceEqual(MemoryMarshal.CreateReadOnlySpan(ref prefix, Length));
+        return MemoryMarshal.CreateReadOnlySpan(ref start, length).SequenceEqual(MemoryMarshal.CreateReadOnlySpan(ref prefix, length));
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector512<ushort> Difference512(ref ushort left, ref ushort right, nuint offset) =>
+        Vector512.LoadUnsafe(ref left, offset) ^ Vector512.LoadUnsafe(ref right, offset);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<ushort> Difference256(ref ushort left, ref ushort right, nuint offset) =>
+        Vector256.LoadUnsafe(ref left, offset) ^ Vector256.LoadUnsafe(ref right, offset);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<ushort> Difference128(ref ushort left, ref ushort right, nuint offset) =>
+        Vector128.LoadUnsafe(ref left, offset) ^ Vector128.LoadUnsafe(ref right, offset);
 
     /// <summary>
     /// Writes the prefix. Elements after the prefix that belong to the suffix can be overwritten with garbage, so the suffix must be written later.
