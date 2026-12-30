@@ -86,8 +86,8 @@ public class TypedIdTests
     [Test]
     public void SameJsonAsUntyped()
     {
-        JsonSerializer.Serialize(UserId, _options).Should().Be(JsonSerializer.Serialize(UserId.ToUntyped(), _options));
-        JsonSerializer.Serialize(UserId.Decode(), _options).Should().Be(JsonSerializer.Serialize(UserId.Decode().ToUntyped(), _options));
+        JsonSerializer.Serialize(UserId, _options).Should().Be(JsonSerializer.Serialize(UserId.ToNonGeneric(), _options));
+        JsonSerializer.Serialize(UserId.Decode(), _options).Should().Be(JsonSerializer.Serialize(UserId.Decode().ToNonGeneric(), _options));
         JsonSerializer.Serialize(default(TypeId<User>), _options).Should().Be(JsonSerializer.Serialize(default(TypeId), _options));
     }
 
