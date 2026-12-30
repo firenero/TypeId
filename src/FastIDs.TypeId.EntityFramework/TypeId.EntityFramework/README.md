@@ -41,7 +41,7 @@ public class User
 `HasTypeIdGenerator("user")` generates a new UUIDv7-based ID on the client whenever an entity with a default `Id` is
 added, so `context.Users.Add(new User { Name = "Ann" })` just works.
 
-## Typed IDs
+## Generic TypeIds
 
 `ConfigureForTypeId` maps `TypeId<T>` and `TypeIdDecoded<T>` in the same way. The prefix comes from the `[TypeId]` attribute of the entity,
 so the property-level methods don't need it:

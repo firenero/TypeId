@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace FastIDs.TypeId.EntityFramework.Tests;
 
 [TestFixture]
-public class TypedIdTests
+public class GenericTypeIdTests
 {
     private const string Suffix = "01h455vb4pex5vsknk084sn02q";
     private static readonly Guid Uuid = new("01890a5d-ac96-774b-bcce-b302099a8057");
@@ -57,7 +57,7 @@ public class TypedIdTests
         public TypeIdDecoded<Payment>? RefundOf { get; set; }
     }
 
-    private class TypedContext(DbContextOptions<TypedContext> options) : DbContext(options)
+    private class GenericTypeIdContext(DbContextOptions<GenericTypeIdContext> options) : DbContext(options)
     {
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) => configurationBuilder.ConfigureForTypeId();
 
@@ -91,7 +91,7 @@ public class TypedIdTests
     [TearDown]
     public void TearDown() => _connection.Dispose();
 
-    private TypedContext CreateContext() => new(new DbContextOptionsBuilder<TypedContext>().UseSqlite(_connection).Options);
+    private GenericTypeIdContext CreateContext() => new(new DbContextOptionsBuilder<GenericTypeIdContext>().UseSqlite(_connection).Options);
 
     private object? ExecuteScalar(string sql)
     {
@@ -111,8 +111,8 @@ public class TypedIdTests
     [TestCase(typeof(Payment), nameof(Payment.RefundOf), "varchar(90)", typeof(TypeIdDecodedToStringConverter<Payment>))]
     public void Model_SqlServer(Type entity, string propertyName, string columnType, Type converter)
     {
-        var options = new DbContextOptionsBuilder<TypedContext>().UseSqlServer("Server=(none);Database=TypeIdTests;Trusted_Connection=True;").Options;
-        using var context = new TypedContext(options);
+        var options = new DbContextOptionsBuilder<GenericTypeIdContext>().UseSqlServer("Server=(none);Database=TypeIdTests;Trusted_Connection=True;").Options;
+        using var context = new GenericTypeIdContext(options);
 
         var property = context.GetService<IDesignTimeModel>().Model.FindEntityType(entity)!.FindProperty(propertyName)!;
 
@@ -180,7 +180,7 @@ public class TypedIdTests
     }
 
     [Test]
-    public void UntypedColumn_IsReadAsTyped()
+    public void NonGenericColumn_IsReadAsGeneric()
     {
         using var context = CreateContext();
         ExecuteScalar($"INSERT INTO Customer (Id, Name) VALUES ('customer_{Suffix}', 'Ann')");

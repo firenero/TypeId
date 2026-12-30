@@ -11,7 +11,7 @@ namespace FastIDs.TypeId.EntityFramework;
 /// EF Core can apply a configuration to all constructed types of a generic type, but the converter must be a closed type.
 /// This convention creates one for every property.
 /// </remarks>
-internal sealed class TypedIdConvention : IModelFinalizingConvention
+internal sealed class GenericTypeIdConvention : IModelFinalizingConvention
 {
     public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
     {

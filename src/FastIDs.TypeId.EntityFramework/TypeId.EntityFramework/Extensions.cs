@@ -31,7 +31,7 @@ public static class Extensions
         // Without it EF Core doesn't know that these types are scalar values. The converters are set by the convention.
         configurationBuilder.Properties(typeof(TypeId<>));
         configurationBuilder.Properties(typeof(TypeIdDecoded<>));
-        configurationBuilder.Conventions.Add(_ => new TypedIdConvention());
+        configurationBuilder.Conventions.Add(_ => new GenericTypeIdConvention());
         return configurationBuilder;
     }
 
