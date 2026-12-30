@@ -101,7 +101,7 @@ public sealed class TypeIdDecodedConverter<T> : JsonConverter<TypeIdDecoded<T>>
 /// Native AOT: entities that are classes work without any setup. If an entity is a struct, its converters can't be created at run time,
 /// so add them explicitly: <c>options.Converters.Add(new TypeIdConverter&lt;MyStruct&gt;())</c>.
 /// </remarks>
-public sealed class TypedIdConverterFactory : JsonConverterFactory
+public sealed class GenericTypeIdConverterFactory : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) => GetConverterDefinition(typeToConvert) is not null;
 

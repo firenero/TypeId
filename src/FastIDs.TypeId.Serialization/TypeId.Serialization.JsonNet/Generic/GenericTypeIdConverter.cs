@@ -12,7 +12,7 @@ namespace FastIDs.TypeId.Serialization.JsonNet;
 /// <remarks>
 /// <see cref="TypeIdDecoded{T}"/> with <see cref="Guid.Empty"/> is the default value, so it's written as <c>null</c> too.
 /// </remarks>
-public sealed class TypedIdConverter : JsonConverter
+public sealed class GenericTypeIdConverter : JsonConverter
 {
     private const string EmptyUuidSuffix = "00000000000000000000000000";
 

@@ -4,7 +4,7 @@ using FluentAssertions;
 namespace FastIDs.TypeId.Serialization.SystemTextJson.Tests;
 
 [TestFixture]
-public class TypedIdTests
+public class GenericTypeIdTests
 {
     private const string Suffix = "01h455vb4pex5vsknk084sn02q";
     private const string UserIdStr = "user_" + Suffix;
@@ -84,7 +84,7 @@ public class TypedIdTests
     }
 
     [Test]
-    public void SameJsonAsUntyped()
+    public void SameJsonAsNonGeneric()
     {
         JsonSerializer.Serialize(UserId, _options).Should().Be(JsonSerializer.Serialize(UserId.ToNonGeneric(), _options));
         JsonSerializer.Serialize(UserId.Decode(), _options).Should().Be(JsonSerializer.Serialize(UserId.Decode().ToNonGeneric(), _options));
@@ -145,9 +145,9 @@ public class TypedIdTests
     }
 
     [Test]
-    public void Factory_OnlyConvertsTypedIds()
+    public void Factory_OnlyConvertsGenericTypeIds()
     {
-        var factory = new TypedIdConverterFactory();
+        var factory = new GenericTypeIdConverterFactory();
 
         factory.CanConvert(typeof(TypeId<Order>)).Should().BeTrue();
         factory.CanConvert(typeof(TypeIdDecoded<Order>)).Should().BeTrue();

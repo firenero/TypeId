@@ -273,7 +273,7 @@ NuGet packages are available for working with JSON.
 
 You can use the extension method `ConfigureForTypeId` on the `JsonSerializerSettings` type for `Json.Net` or on the `JsonSerializerOptions` type for `System.Text.Json` to automatically serialize a `TypeId` or a `TypeIdDecoded` to a string.
 It also covers `TypeId<T>` and `TypeIdDecoded<T>` of every entity. An ID of another entity is rejected during deserialization.
-Unset (`default`) typed IDs are written as `null`.
+Unset (`default`) generic TypeIds are written as `null`.
 
 If you use System.Text.Json with Native AOT and an entity is a struct, add its converters explicitly: `options.Converters.Add(new TypeIdConverter<MyStruct>())`.
 Entities that are classes don't need it.

@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 namespace FastIDs.TypeId.Serialization.JsonNet.Tests;
 
 [TestFixture]
-public class TypedIdTests
+public class GenericTypeIdTests
 {
     private const string Suffix = "01h455vb4pex5vsknk084sn02q";
     private const string UserIdStr = "user_" + Suffix;
@@ -49,7 +49,7 @@ public class TypedIdTests
     }
 
     [Test]
-    public void SameJsonAsUntyped()
+    public void SameJsonAsNonGeneric()
     {
         JsonConvert.SerializeObject(UserId, _settings).Should().Be(JsonConvert.SerializeObject(UserId.ToNonGeneric(), _settings));
         JsonConvert.SerializeObject(UserId.Decode(), _settings).Should().Be(JsonConvert.SerializeObject(UserId.Decode().ToNonGeneric(), _settings));
@@ -93,9 +93,9 @@ public class TypedIdTests
     }
 
     [Test]
-    public void Converter_OnlyConvertsTypedIds()
+    public void Converter_OnlyConvertsGenericTypeIds()
     {
-        var converter = new TypedIdConverter();
+        var converter = new GenericTypeIdConverter();
 
         converter.CanConvert(typeof(TypeId<User>)).Should().BeTrue();
         converter.CanConvert(typeof(TypeIdDecoded<User>)).Should().BeTrue();
