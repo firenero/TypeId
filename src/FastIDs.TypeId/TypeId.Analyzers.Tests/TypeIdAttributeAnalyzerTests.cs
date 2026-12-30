@@ -134,7 +134,7 @@ public class TypeIdAttributeAnalyzerTests
     {
         try
         {
-            _ = new TypedIdPrefix(type!, typeof(TypeIdAttributeAnalyzerTests));
+            _ = new TypeIdPrefix(type!, typeof(TypeIdAttributeAnalyzerTests));
             return true;
         }
         catch (FormatException)

@@ -14,12 +14,12 @@ namespace FastIDs.TypeId.Analyzers;
 public sealed class TypeIdAttributeAnalyzer : DiagnosticAnalyzer
 {
     private const string Category = "Usage";
-    private const string HelpLink = "https://github.com/firenero/TypeId#typed-ids-typeidt-and-typeiddecodedt";
+    private const string HelpLink = "https://github.com/firenero/TypeId#generic-typeid-typeidt-and-typeiddecodedt";
 
     public static readonly DiagnosticDescriptor MissingAttribute = new(
         "TYPEID001",
-        "Entity of a typed ID doesn't have the [TypeId] attribute",
-        "'{0}' can't be used as an entity of a typed ID because it doesn't have the [TypeId] attribute",
+        "Entity of a generic TypeId doesn't have the [TypeId] attribute",
+        "'{0}' can't be used as an entity of a generic TypeId because it doesn't have the [TypeId] attribute",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -99,7 +99,7 @@ public sealed class TypeIdAttributeAnalyzer : DiagnosticAnalyzer
     private static AttributeData? GetAttribute(ISymbol symbol, INamedTypeSymbol attribute) =>
         symbol.GetAttributes().FirstOrDefault(x => SymbolEqualityComparer.Default.Equals(x.AttributeClass, attribute));
 
-    // The same rules as in TypedIdPrefix. TypeId.Core can't be referenced from here.
+    // The same rules as in TypeIdPrefix. TypeId.Core can't be referenced from here.
     internal static string? GetError(string? type)
     {
         if (type is null)
