@@ -9,8 +9,8 @@ namespace FastIDs.TypeId.EntityFramework;
 public static class Extensions
 {
     /// <summary>
-    /// Maps every <see cref="TypeId"/> and <see cref="TypeIdDecoded"/> property (including nullable ones) of the model
-    /// to a string column (max length 90, non-unicode).
+    /// Maps every <see cref="TypeId"/>, <see cref="TypeIdDecoded"/>, <see cref="TypeId{T}"/> and <see cref="TypeIdDecoded{T}"/>
+    /// property (including nullable ones) of the model to a string column (max length 90, non-unicode).
     /// </summary>
     /// <remarks>
     /// Call it from <see cref="DbContext.ConfigureConventions"/>:
@@ -27,6 +27,11 @@ public static class Extensions
             .HaveConversion<TypeIdToStringConverter, TypeIdValueComparer>();
         configurationBuilder.Properties<TypeIdDecoded>()
             .HaveConversion<TypeIdDecodedToStringConverter, TypeIdDecodedValueComparer>();
+
+        // Without it EF Core doesn't know that these types are scalar values. The converters are set by the convention.
+        configurationBuilder.Properties(typeof(TypeId<>));
+        configurationBuilder.Properties(typeof(TypeIdDecoded<>));
+        configurationBuilder.Conventions.Add(_ => new GenericTypeIdConvention());
         return configurationBuilder;
     }
 
@@ -44,6 +49,20 @@ public static class Extensions
     /// <inheritdoc cref="HasTypeIdGuidConversion(PropertyBuilder{TypeId}, string)"/>
     public static PropertyBuilder<TypeIdDecoded> HasTypeIdGuidConversion(this PropertyBuilder<TypeIdDecoded> builder, string type) =>
         builder.HasConversion(new TypeIdDecodedToGuidConverter(type), new TypeIdDecodedValueComparer());
+
+    /// <summary>
+    /// Stores the property in a native UUID column. Foreign keys that reference it are stored in the same way
+    /// unless they have their own conversion.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <param name="builder">The property builder.</param>
+    /// <seealso cref="TypeIdToGuidConverter{T}"/>
+    public static PropertyBuilder<TypeId<T>> HasTypeIdGuidConversion<T>(this PropertyBuilder<TypeId<T>> builder) =>
+        builder.HasConversion(new TypeIdToGuidConverter<T>());
+
+    /// <inheritdoc cref="HasTypeIdGuidConversion{T}(PropertyBuilder{TypeId{T}})"/>
+    public static PropertyBuilder<TypeIdDecoded<T>> HasTypeIdGuidConversion<T>(this PropertyBuilder<TypeIdDecoded<T>> builder) =>
+        builder.HasConversion(new TypeIdDecodedToGuidConverter<T>());
 
     /// <summary>
     /// Generates a new TypeId (UUIDv7) of the specified type on the client when an entity with a default value
@@ -64,4 +83,16 @@ public static class Extensions
         var generator = new TypeIdDecodedValueGenerator(type);
         return builder.HasValueGenerator((_, _) => generator).ValueGeneratedOnAdd();
     }
+
+    /// <summary>
+    /// Generates a new TypeId (UUIDv7) on the client when an entity with a default value of the property is added to the context.
+    /// </summary>
+    /// <typeparam name="T">Entity the ID belongs to.</typeparam>
+    /// <param name="builder">The property builder.</param>
+    public static PropertyBuilder<TypeId<T>> HasTypeIdGenerator<T>(this PropertyBuilder<TypeId<T>> builder) =>
+        builder.HasValueGenerator<TypeIdValueGenerator<T>>().ValueGeneratedOnAdd();
+
+    /// <inheritdoc cref="HasTypeIdGenerator{T}(PropertyBuilder{TypeId{T}})"/>
+    public static PropertyBuilder<TypeIdDecoded<T>> HasTypeIdGenerator<T>(this PropertyBuilder<TypeIdDecoded<T>> builder) =>
+        builder.HasValueGenerator<TypeIdDecodedValueGenerator<T>>().ValueGeneratedOnAdd();
 }

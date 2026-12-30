@@ -1,7 +1,7 @@
 # FastIDs.TypeId.EntityFramework
 
 [Entity Framework Core](https://learn.microsoft.com/ef/core/) integration for [FastIDs.TypeId](https://www.nuget.org/packages/FastIDs.TypeId):
-value converters, a model convention and client-side value generators for `TypeId` and `TypeIdDecoded`.
+value converters, a model convention and client-side value generators for `TypeId`, `TypeIdDecoded`, `TypeId<T>` and `TypeIdDecoded<T>`.
 
 Requires EF Core 8.0 or later.
 
@@ -40,6 +40,31 @@ public class User
 
 `HasTypeIdGenerator("user")` generates a new UUIDv7-based ID on the client whenever an entity with a default `Id` is
 added, so `context.Users.Add(new User { Name = "Ann" })` just works.
+
+## Generic TypeIds
+
+`ConfigureForTypeId` maps `TypeId<T>` and `TypeIdDecoded<T>` in the same way. The prefix comes from the `[TypeId]` attribute of the entity,
+so the property-level methods don't need it:
+
+```csharp
+modelBuilder.Entity<User>().Property(u => u.Id).HasTypeIdGenerator();
+modelBuilder.Entity<Order>().Property(o => o.Id).HasTypeIdGuidConversion().HasTypeIdGenerator();
+
+[TypeId("user")]
+public class User
+{
+    public TypeId<User> Id { get; set; }
+}
+```
+
+* The columns are the same, so replacing `TypeId` with `TypeId<User>` doesn't need a migration.
+* Reading an ID of another entity from a string column throws `FormatException`.
+* Unset (`default`) IDs are stored as `NULL` in string columns, so saving them to a required column fails. Saving them to a UUID column throws `InvalidOperationException`,
+  so use nullable properties (`TypeId<User>?`) for optional IDs. `TypeIdDecoded<T>` with `Guid.Empty` is the default value too.
+* `HasTypeIdGuidConversion()` can't be called for nullable properties. Use `HasConversion(new TypeIdToGuidConverter<User>())` for them instead.
+* Foreign keys of a UUID key are stored as UUIDs automatically unless you configure them differently. Foreign keys of type `TypeId` have to be configured explicitly.
+* The converters are `TypeIdToStringConverter<T>`, `TypeIdDecodedToStringConverter<T>`, `TypeIdToGuidConverter<T>` and `TypeIdDecodedToGuidConverter<T>`.
+  They don't need a special comparer.
 
 ## Storage options
 

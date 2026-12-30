@@ -262,8 +262,6 @@ The exception is parsing and formatting inside of generic code (e.g. `Repository
 `TypeIdDecoded<T>` stores only the UUID, so it takes 16 bytes instead of 24. All IDs of `T` have the same type, so comparison of 
 `TypeIdDecoded<T>` always orders them by the UUID and ignores `TypeIdDecoded.Comparers.Default`.
 
-The Entity Framework Core package described below doesn't support generic TypeIds yet.
-
 ### Json Serialization
 
 NuGet packages are available for working with JSON. 
@@ -296,9 +294,9 @@ builder.Services.AddSwaggerGen(c =>
 
 ### Entity Framework Core
 
-The [FastIDs.TypeId.EntityFramework](https://www.nuget.org/packages/FastIDs.TypeId.EntityFramework) NuGet package (EF Core 8+) maps `TypeId` and `TypeIdDecoded` properties to the database.
+The [FastIDs.TypeId.EntityFramework](https://www.nuget.org/packages/FastIDs.TypeId.EntityFramework) NuGet package (EF Core 8+) maps `TypeId`, `TypeIdDecoded` and their generic versions to the database.
 
-Call `ConfigureForTypeId` once to map every `TypeId` / `TypeIdDecoded` property of the model to a string column (max length 90, non-unicode),
+Call `ConfigureForTypeId` once to map every `TypeId` / `TypeIdDecoded` (and `TypeId<T>` / `TypeIdDecoded<T>`) property of the model to a string column (max length 90, non-unicode),
 and optionally let EF generate new IDs on the client:
 
 ```cs
@@ -313,6 +311,12 @@ If a column holds IDs of a single type, you can store only the UUID part in a na
 
 ```cs
 modelBuilder.Entity<Order>().Property(o => o.Id).HasTypeIdGuidConversion("order").HasTypeIdGenerator("order");
+```
+
+Generic TypeIds already know their type, so there is no need to repeat it:
+
+```cs
+modelBuilder.Entity<Order>().Property(o => o.Id).HasTypeIdGuidConversion().HasTypeIdGenerator();
 ```
 
 See the [package readme](https://github.com/firenero/TypeId/blob/main/src/FastIDs.TypeId.EntityFramework/TypeId.EntityFramework/README.md) for details and trade-offs.
