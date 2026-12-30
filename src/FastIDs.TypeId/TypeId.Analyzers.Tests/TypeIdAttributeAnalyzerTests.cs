@@ -57,8 +57,8 @@ public class TypeIdAttributeAnalyzerTests
     [TestCase("_ = TypeId<NoAttribute>.Parse(\"\");")]
     [TestCase("_ = default(TypeIdDecoded<NoAttribute>);")]
     [TestCase("_ = typeof(TypeId<NoAttribute>);")]
-    [TestCase("_ = TypeId.New(\"user\").ToTyped<NoAttribute>();")]
-    [TestCase("_ = TypeId.New(\"user\").Encode().TryToTyped<NoAttribute>(out _);")]
+    [TestCase("_ = TypeId.New(\"user\").ToGeneric<NoAttribute>();")]
+    [TestCase("_ = TypeId.New(\"user\").Encode().TryToGeneric<NoAttribute>(out _);")]
     [TestCase("Func<string, object> x = id => TypeId<NoAttribute>.Parse(id);")]
     public void ExpressionWithInvalidEntity_Reported(string statement) =>
         Verify($"class Test {{ void Run() {{ {statement} }} }}", "TYPEID001: NoAttribute");
@@ -73,7 +73,7 @@ public class TypeIdAttributeAnalyzerTests
         {
             TypeId<T> _id;
             Type _type = typeof(TypeId<>);
-            TypeId<T> Convert(TypeId id) => id.ToTyped<T>();
+            TypeId<T> Convert(TypeId id) => id.ToGeneric<T>();
             TypeIdDecoded<TEntity> Create<TEntity>() => TypeId<TEntity>.New();
         }
         """);
@@ -82,8 +82,8 @@ public class TypeIdAttributeAnalyzerTests
     public void OtherTypesWithSameName_NoDiagnostics() => Verify("""
         namespace Other
         {
-            class TypeId<T> { public TypeId<T> ToTyped<TOther>() => this; }
-            class Test { object Run(TypeId<NoAttribute> id) => id.ToTyped<NoAttribute>(); }
+            class TypeId<T> { public TypeId<T> ToGeneric<TOther>() => this; }
+            class Test { object Run(TypeId<NoAttribute> id) => id.ToGeneric<NoAttribute>(); }
         }
         """);
 

@@ -58,7 +58,7 @@ public sealed class TypeIdAttributeAnalyzer : DiagnosticAnalyzer
     {
         var name = (GenericNameSyntax)context.Node;
         // Generic types and methods can't be renamed by an alias, so other names don't need the expensive binding.
-        if (name.Identifier.ValueText is not ("TypeId" or "TypeIdDecoded" or "ToTyped" or "TryToTyped") || name.IsUnboundGenericName)
+        if (name.Identifier.ValueText is not ("TypeId" or "TypeIdDecoded" or "ToGeneric" or "TryToGeneric") || name.IsUnboundGenericName)
             return;
 
         var symbol = context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol;
