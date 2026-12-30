@@ -8,6 +8,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeId.Benchmarks", "TypeId
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeId.BenchmarksNuget", "TypeId.BenchmarksNuget\TypeId.BenchmarksNuget.csproj", "{43BB99E6-90DF-4A1E-B539-B2B3AB6F50DF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeId.Analyzers", "TypeId.Analyzers\TypeId.Analyzers.csproj", "{9E0B7A52-6C0D-4C53-9C1E-2D1B0F6E7A11}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeId.Analyzers.Tests", "TypeId.Analyzers.Tests\TypeId.Analyzers.Tests.csproj", "{C4D7F1B8-35A9-4E0B-8E57-7B6A2C9D3F42}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +34,13 @@ Global
 		{43BB99E6-90DF-4A1E-B539-B2B3AB6F50DF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{43BB99E6-90DF-4A1E-B539-B2B3AB6F50DF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{43BB99E6-90DF-4A1E-B539-B2B3AB6F50DF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9E0B7A52-6C0D-4C53-9C1E-2D1B0F6E7A11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9E0B7A52-6C0D-4C53-9C1E-2D1B0F6E7A11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9E0B7A52-6C0D-4C53-9C1E-2D1B0F6E7A11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9E0B7A52-6C0D-4C53-9C1E-2D1B0F6E7A11}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C4D7F1B8-35A9-4E0B-8E57-7B6A2C9D3F42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C4D7F1B8-35A9-4E0B-8E57-7B6A2C9D3F42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C4D7F1B8-35A9-4E0B-8E57-7B6A2C9D3F42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C4D7F1B8-35A9-4E0B-8E57-7B6A2C9D3F42}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -228,8 +228,11 @@ public class User
 }
 ```
 
-The compiler doesn't check that the attribute is present and its value is valid. If they aren't, parsing and formatting of the IDs throw
-`TypeInitializationException` with the explanation in `InnerException`. The attribute is not inherited, so a derived class needs its own one.
+The attribute is checked at compile time by an analyzer that is a part of the package. It reports an error if the entity of a generic TypeId doesn't have
+the attribute (`TYPEID001`) or its value is invalid (`TYPEID002`). The attribute is not inherited, so a derived class needs its own one.
+
+The analyzer can't check generic code, where the entity is a type parameter. If the attribute is missing or invalid there, parsing and formatting of the IDs throw
+`TypeInitializationException` with the explanation in `InnerException`.
 
 If you can't or don't want to add the attribute to an entity, add it to an empty marker class instead and use e.g. `TypeId<UserId>`.
 

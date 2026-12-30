@@ -48,6 +48,12 @@
       <None Include="../../../README.md" Pack="true" PackagePath="\" />  
     </ItemGroup>
 
+    <!-- The analyzer is a part of the package. It's only built here, Core doesn't use it. -->
+    <ItemGroup>
+      <ProjectReference Include="..\TypeId.Analyzers\TypeId.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+      <None Include="..\TypeId.Analyzers\bin\$(Configuration)\netstandard2.0\TypeId.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+
     <PropertyGroup>
         <MinVerTagPrefix>typeid-core-v</MinVerTagPrefix>
         <MinVerIgnoreHeight>true</MinVerIgnoreHeight>
