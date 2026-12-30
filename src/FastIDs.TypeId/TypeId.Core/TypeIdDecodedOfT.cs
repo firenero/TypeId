@@ -69,7 +69,7 @@ public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFor
     /// Converts the TypeId to <see cref="TypeIdDecoded"/> that can contain IDs of any type.
     /// </summary>
     /// <returns>The same TypeId without compile-time information about its type.</returns>
-    public TypeIdDecoded ToUntyped() => new(Prefix.Type, Id);
+    public TypeIdDecoded ToNonGeneric() => new(Prefix.Type, Id);
 
     /// <summary>
     /// Returns a string that represents the TypeId value.

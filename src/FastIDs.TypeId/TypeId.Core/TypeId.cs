@@ -136,9 +136,9 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// <typeparam name="T">Entity the ID belongs to. It must have <see cref="TypeIdAttribute"/>.</typeparam>
     /// <returns>The same TypeId that is known to be an ID of <typeparamref name="T"/> at compile time.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the TypeId has a type different from the type of <typeparamref name="T"/> or is the default value.</exception>
-    public TypeId<T> ToTyped<T>()
+    public TypeId<T> ToGeneric<T>()
     {
-        if (!TryToTyped<T>(out var result))
+        if (!TryToGeneric<T>(out var result))
             TypedId.ThrowTypeMismatch(_str, result.Type);
 
         return result;
@@ -150,7 +150,7 @@ public readonly struct TypeId : IEquatable<TypeId>, ISpanFormattable, IUtf8SpanF
     /// <typeparam name="T">Entity the ID belongs to. It must have <see cref="TypeIdAttribute"/>.</typeparam>
     /// <param name="result">Contains the converted TypeId if the method returns true.</param>
     /// <returns><c>true</c> if the TypeId has the type of <typeparamref name="T"/>; otherwise, <c>false</c>.</returns>
-    public bool TryToTyped<T>(out TypeId<T> result) => TypeId<T>.TryConvert(_str, out result);
+    public bool TryToGeneric<T>(out TypeId<T> result) => TypeId<T>.TryConvert(_str, out result);
 
     // Keep only the most recent non-empty prefix per thread, never the full ID.
     [ThreadStatic]

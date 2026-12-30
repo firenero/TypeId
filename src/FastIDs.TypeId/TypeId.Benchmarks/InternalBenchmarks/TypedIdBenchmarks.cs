@@ -59,27 +59,27 @@ public class TypedIdBenchmarks
         _untypedCopy = _untypedDecoded.Encode();
         _untypedNext = _untypedDecodedNext.Encode();
 
-        _typedDecoded = _untypedDecoded.ToTyped<Entity>();
-        _typedDecodedCopy = _untypedDecodedCopy.ToTyped<Entity>();
-        _typedDecodedNext = _untypedDecodedNext.ToTyped<Entity>();
-        _typed = _untyped.ToTyped<Entity>();
-        _typedCopy = _untypedCopy.ToTyped<Entity>();
-        _typedNext = _untypedNext.ToTyped<Entity>();
+        _typedDecoded = _untypedDecoded.ToGeneric<Entity>();
+        _typedDecodedCopy = _untypedDecodedCopy.ToGeneric<Entity>();
+        _typedDecodedNext = _untypedDecodedNext.ToGeneric<Entity>();
+        _typed = _untyped.ToGeneric<Entity>();
+        _typedCopy = _untypedCopy.ToGeneric<Entity>();
+        _typedNext = _untypedNext.ToGeneric<Entity>();
 
         _string = _untyped.ToString();
         _uuid = _untypedDecoded.Id;
 
         _typedLong = TypeId<LongPrefixEntity>.New();
-        _untypedLong = _typedLong.ToUntyped();
+        _untypedLong = _typedLong.ToNonGeneric();
         _longString = _typedLong.ToString();
 
         for (var i = 0; i < 1000; i++)
         {
             var id = i == 0 ? _typedDecoded : TypeId<Entity>.New();
             _typedDecodedMap.Add(id, i);
-            _untypedDecodedMap.Add(id.ToUntyped(), i);
+            _untypedDecodedMap.Add(id.ToNonGeneric(), i);
             _typedMap.Add(id.Encode(), i);
-            _untypedMap.Add(id.ToUntyped().Encode(), i);
+            _untypedMap.Add(id.ToNonGeneric().Encode(), i);
         }
     }
 

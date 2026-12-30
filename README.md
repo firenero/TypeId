@@ -246,11 +246,11 @@ TypeId<Order> orderId = userId; // doesn't compile
 bool isSame = userId == orderId; // doesn't compile
 ```
 
-Convert between typed and regular IDs explicitly:
+Convert between generic and non-generic IDs explicitly:
 ```csharp
-TypeId untyped = userId.ToUntyped();
-TypeId<User> typed = untyped.ToTyped<User>(); // throws InvalidOperationException if it's not a user ID
-bool isUser = untyped.TryToTyped<User>(out TypeId<User> result);
+TypeId nonGeneric = userId.ToNonGeneric();
+TypeId<User> generic = nonGeneric.ToGeneric<User>(); // throws InvalidOperationException if it's not a user ID
+bool isUser = nonGeneric.TryToGeneric<User>(out TypeId<User> result);
 ```
 
 Most operations are faster than the ones of the regular types because the type is validated only once.

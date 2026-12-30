@@ -158,13 +158,13 @@ public class TypedIdSpecTests<T>
     public void Untyped_RoundTrip(string typeIdStr, Guid expectedGuid, string expectedType)
     {
         var untyped = TypeId.Parse(typeIdStr);
-        untyped.ToTyped<T>().ToUntyped().Should().Be(untyped);
-        untyped.TryToTyped<T>(out var typed).Should().BeTrue();
+        untyped.ToGeneric<T>().ToNonGeneric().Should().Be(untyped);
+        untyped.TryToGeneric<T>(out var typed).Should().BeTrue();
         typed.ToString().Should().Be(typeIdStr);
 
         var untypedDecoded = untyped.Decode();
-        untypedDecoded.ToTyped<T>().ToUntyped().Should().Be(untypedDecoded);
-        untypedDecoded.TryToTyped<T>(out var typedDecoded).Should().BeTrue();
+        untypedDecoded.ToGeneric<T>().ToNonGeneric().Should().Be(untypedDecoded);
+        untypedDecoded.TryToGeneric<T>(out var typedDecoded).Should().BeTrue();
         typedDecoded.ToString().Should().Be(typeIdStr);
     }
 
@@ -172,14 +172,14 @@ public class TypedIdSpecTests<T>
     public void Untyped_OtherType(string typeIdStr, Guid expectedGuid, string expectedType)
     {
         var untyped = TypeId.Parse(typeIdStr);
-        untyped.TryToTyped<T>(out var typed).Should().BeFalse();
+        untyped.TryToGeneric<T>(out var typed).Should().BeFalse();
         typed.Should().Be(default(TypeId<T>));
-        FluentActions.Invoking(() => untyped.ToTyped<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+        FluentActions.Invoking(() => untyped.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
 
         var untypedDecoded = untyped.Decode();
-        untypedDecoded.TryToTyped<T>(out var typedDecoded).Should().BeFalse();
+        untypedDecoded.TryToGeneric<T>(out var typedDecoded).Should().BeFalse();
         typedDecoded.Should().Be(default(TypeIdDecoded<T>));
-        FluentActions.Invoking(() => untypedDecoded.ToTyped<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+        FluentActions.Invoking(() => untypedDecoded.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
     }
 
     [Test]
@@ -224,8 +224,8 @@ public class TypedIdTests
     public void Parse_SimilarType_Rejected(string input)
     {
         TypeId<User>.TryParse(input, out _).Should().BeFalse();
-        TypeId.Parse(input).TryToTyped<User>(out _).Should().BeFalse();
-        TypeId.Parse(input).Decode().TryToTyped<User>(out _).Should().BeFalse();
+        TypeId.Parse(input).TryToGeneric<User>(out _).Should().BeFalse();
+        TypeId.Parse(input).Decode().TryToGeneric<User>(out _).Should().BeFalse();
     }
 
     [Test]
@@ -261,8 +261,8 @@ public class TypedIdTests
             Verify(() => TypeId<T>.Parse("user_" + Suffix));
             Verify(() => TypeId<T>.TryParse("user_" + Suffix, out _));
             Verify(() => TypeId<T>.New().ToString());
-            Verify(() => TypeId.Parse("user_" + Suffix).ToTyped<T>());
-            Verify(() => TypeId.Parse("user_" + Suffix).Decode().TryToTyped<T>(out _));
+            Verify(() => TypeId.Parse("user_" + Suffix).ToGeneric<T>());
+            Verify(() => TypeId.Parse("user_" + Suffix).Decode().TryToGeneric<T>(out _));
 
             void Verify(Action action) => FluentActions.Invoking(action).Should().Throw<TypeInitializationException>()
                 .WithInnerException<InvalidOperationException>().WithMessage(expected);
@@ -344,7 +344,7 @@ public class TypedIdTests
             bytes[bit / 8] ^= (byte)(1 << (bit % 8));
             var right = TypeId<User>.FromUuidV7(new Guid(bytes, true));
 
-            Verify(left, right, Math.Sign(left.ToUntyped().CompareTo(right.ToUntyped())));
+            Verify(left, right, Math.Sign(left.ToNonGeneric().CompareTo(right.ToNonGeneric())));
             Verify(left, TypeId<User>.FromUuidV7(left.Id), 0);
         }
 
@@ -356,7 +356,7 @@ public class TypedIdTests
             Math.Sign(left.CompareTo((object)right)).Should().Be(order);
             Math.Sign(encodedLeft.CompareTo(encodedRight)).Should().Be(order);
             Math.Sign(encodedLeft.CompareTo((object)encodedRight)).Should().Be(order);
-            Math.Sign(encodedLeft.ToUntyped().CompareTo(encodedRight.ToUntyped())).Should().Be(order);
+            Math.Sign(encodedLeft.ToNonGeneric().CompareTo(encodedRight.ToNonGeneric())).Should().Be(order);
 
             (left == right, left != right, left.Equals((object)right)).Should().Be((order == 0, order != 0, order == 0));
             (left < right, left <= right, left > right, left >= right).Should().Be((order < 0, order <= 0, order > 0, order >= 0));
@@ -421,7 +421,7 @@ public class TypedIdTests
         id.TryFormat(new byte[1], out var bytesWritten, "", null).Should().BeTrue();
         bytesWritten.Should().Be(0);
         id.Type.Should().Be("user");
-        id.ToUntyped().Should().Be(default(TypeId));
+        id.ToNonGeneric().Should().Be(default(TypeId));
         id.GetHashCode().Should().Be(0);
         FluentActions.Invoking(() => id.Decode()).Should().Throw<InvalidOperationException>();
         FluentActions.Invoking(() => id.Suffix.Length).Should().Throw<InvalidOperationException>();
@@ -445,11 +445,11 @@ public class TypedIdTests
     [Test]
     public void Default_Untyped_CannotBeConverted()
     {
-        default(TypeId).TryToTyped<User>(out _).Should().BeFalse();
-        default(TypeId).TryToTyped<NoPrefix>(out _).Should().BeFalse();
-        default(TypeIdDecoded).TryToTyped<User>(out _).Should().BeFalse();
-        default(TypeIdDecoded).TryToTyped<NoPrefix>(out _).Should().BeFalse();
-        FluentActions.Invoking(() => default(TypeId).ToTyped<User>()).Should().Throw<InvalidOperationException>();
-        FluentActions.Invoking(() => default(TypeIdDecoded).ToTyped<User>()).Should().Throw<InvalidOperationException>();
+        default(TypeId).TryToGeneric<User>(out _).Should().BeFalse();
+        default(TypeId).TryToGeneric<NoPrefix>(out _).Should().BeFalse();
+        default(TypeIdDecoded).TryToGeneric<User>(out _).Should().BeFalse();
+        default(TypeIdDecoded).TryToGeneric<NoPrefix>(out _).Should().BeFalse();
+        FluentActions.Invoking(() => default(TypeId).ToGeneric<User>()).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => default(TypeIdDecoded).ToGeneric<User>()).Should().Throw<InvalidOperationException>();
     }
 }

@@ -55,7 +55,7 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
     /// Converts the TypeId to <see cref="TypeId"/> that can contain IDs of any type.
     /// </summary>
     /// <returns>The same TypeId without compile-time information about its type.</returns>
-    public TypeId ToUntyped() => new(_str!);
+    public TypeId ToNonGeneric() => new(_str!);
 
     /// <summary>
     /// Returns a string representation of the TypeId.
