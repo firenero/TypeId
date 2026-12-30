@@ -101,9 +101,9 @@ public class GenericTypeIdSpecTests<T>
         TypeId<T>.TryParse(typeIdStr, out var typeId).Should().BeFalse();
         typeId.Should().Be(default(TypeId<T>));
 
-        var typedError = FluentActions.Invoking(() => TypeId<T>.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
-        var untypedError = FluentActions.Invoking(() => TypeId.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
-        typedError.Message.Should().Be(untypedError.Message);
+        var genericError = FluentActions.Invoking(() => TypeId<T>.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
+        var nonGenericError = FluentActions.Invoking(() => TypeId.Parse(typeIdStr)).Should().Throw<FormatException>().Which;
+        genericError.Message.Should().Be(nonGenericError.Message);
     }
 
     [TestCaseSource(nameof(ValidIds))]
@@ -155,31 +155,31 @@ public class GenericTypeIdSpecTests<T>
     }
 
     [TestCaseSource(nameof(ValidIds))]
-    public void Untyped_RoundTrip(string typeIdStr, Guid expectedGuid, string expectedType)
+    public void NonGeneric_RoundTrip(string typeIdStr, Guid expectedGuid, string expectedType)
     {
-        var untyped = TypeId.Parse(typeIdStr);
-        untyped.ToGeneric<T>().ToNonGeneric().Should().Be(untyped);
-        untyped.TryToGeneric<T>(out var typed).Should().BeTrue();
-        typed.ToString().Should().Be(typeIdStr);
+        var nonGeneric = TypeId.Parse(typeIdStr);
+        nonGeneric.ToGeneric<T>().ToNonGeneric().Should().Be(nonGeneric);
+        nonGeneric.TryToGeneric<T>(out var generic).Should().BeTrue();
+        generic.ToString().Should().Be(typeIdStr);
 
-        var untypedDecoded = untyped.Decode();
-        untypedDecoded.ToGeneric<T>().ToNonGeneric().Should().Be(untypedDecoded);
-        untypedDecoded.TryToGeneric<T>(out var typedDecoded).Should().BeTrue();
-        typedDecoded.ToString().Should().Be(typeIdStr);
+        var nonGenericDecoded = nonGeneric.Decode();
+        nonGenericDecoded.ToGeneric<T>().ToNonGeneric().Should().Be(nonGenericDecoded);
+        nonGenericDecoded.TryToGeneric<T>(out var genericDecoded).Should().BeTrue();
+        genericDecoded.ToString().Should().Be(typeIdStr);
     }
 
     [TestCaseSource(nameof(OtherTypeIds))]
-    public void Untyped_OtherType(string typeIdStr, Guid expectedGuid, string expectedType)
+    public void NonGeneric_OtherType(string typeIdStr, Guid expectedGuid, string expectedType)
     {
-        var untyped = TypeId.Parse(typeIdStr);
-        untyped.TryToGeneric<T>(out var typed).Should().BeFalse();
-        typed.Should().Be(default(TypeId<T>));
-        FluentActions.Invoking(() => untyped.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+        var nonGeneric = TypeId.Parse(typeIdStr);
+        nonGeneric.TryToGeneric<T>(out var generic).Should().BeFalse();
+        generic.Should().Be(default(TypeId<T>));
+        FluentActions.Invoking(() => nonGeneric.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
 
-        var untypedDecoded = untyped.Decode();
-        untypedDecoded.TryToGeneric<T>(out var typedDecoded).Should().BeFalse();
-        typedDecoded.Should().Be(default(TypeIdDecoded<T>));
-        FluentActions.Invoking(() => untypedDecoded.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
+        var nonGenericDecoded = nonGeneric.Decode();
+        nonGenericDecoded.TryToGeneric<T>(out var genericDecoded).Should().BeFalse();
+        genericDecoded.Should().Be(default(TypeIdDecoded<T>));
+        FluentActions.Invoking(() => nonGenericDecoded.ToGeneric<T>()).Should().Throw<InvalidOperationException>().WithMessage($"*{typeIdStr}*");
     }
 
     [Test]
@@ -333,7 +333,7 @@ public class GenericTypeIdTests
 
     // Differences in every byte of the UUID are differences in every position of the suffix.
     [Test]
-    public void EqualityAndComparison_SameAsUntyped()
+    public void EqualityAndComparison_SameAsNonGeneric()
     {
         var random = new Random(42);
         for (var bit = 0; bit < 128; bit++)
@@ -443,7 +443,7 @@ public class GenericTypeIdTests
     }
 
     [Test]
-    public void Default_Untyped_CannotBeConverted()
+    public void Default_NonGeneric_CannotBeConverted()
     {
         default(TypeId).TryToGeneric<User>(out _).Should().BeFalse();
         default(TypeId).TryToGeneric<NoPrefix>(out _).Should().BeFalse();
