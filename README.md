@@ -262,7 +262,7 @@ The exception is parsing and formatting inside of generic code (e.g. `Repository
 `TypeIdDecoded<T>` stores only the UUID, so it takes 16 bytes instead of 24. All IDs of `T` have the same type, so comparison of 
 `TypeIdDecoded<T>` always orders them by the UUID and ignores `TypeIdDecoded.Comparers.Default`.
 
-The System.Text.Json and Entity Framework Core packages described below don't support generic TypeIds yet.
+The Entity Framework Core package described below doesn't support generic TypeIds yet.
 
 ### Json Serialization
 
@@ -272,6 +272,14 @@ NuGet packages are available for working with JSON.
   - [Json.Net](https://www.nuget.org/packages/FastIDs.TypeId.Serialization.SystemTextJson)
 
 You can use the extension method `ConfigureForTypeId` on the `JsonSerializerSettings` type for `Json.Net` or on the `JsonSerializerOptions` type for `System.Text.Json` to automatically serialize a `TypeId` or a `TypeIdDecoded` to a string.
+It also covers `TypeId<T>` and `TypeIdDecoded<T>` of every entity. An ID of another entity is rejected during deserialization.
+Unset (`default`) generic TypeIds are written as `null`.
+
+If you use System.Text.Json with Native AOT and an entity is a struct, add its converters explicitly: `options.Converters.Add(new TypeIdConverter<MyStruct>())`.
+Entities that are classes don't need it.
+
+The System.Text.Json source generator (`JsonSerializerContext`) that comes with .NET 8 fails to compile types with `TypeId` and `TypeId<T>` properties.
+If you need it on .NET 8, add a reference to the `System.Text.Json` package version 9.0.0 or newer.
 
 If you are using [SwashBuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore), you will need to configure your service as follows:
 

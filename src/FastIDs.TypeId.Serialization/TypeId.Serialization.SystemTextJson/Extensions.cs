@@ -8,6 +8,7 @@ public static class Extensions
     {
         options.Converters.Add(new TypeIdConverter());
         options.Converters.Add(new TypeIdDecodedConverter());
+        options.Converters.Add(new GenericTypeIdConverterFactory());
         return options;
     }
 }
