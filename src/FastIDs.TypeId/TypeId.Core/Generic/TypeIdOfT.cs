@@ -18,12 +18,12 @@ namespace FastIDs.TypeId;
 /// </code>
 /// The default value contains no ID. It's formatted as an empty string.
 /// </remarks>
-[TypeConverter(typeof(TypedIdTypeConverter))]
+[TypeConverter(typeof(GenericTypeIdTypeConverter))]
 [StructLayout(LayoutKind.Auto)]
-public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeId<T>>, IComparable, ITypedIdParser
+public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeId<T>>, IComparable, IGenericTypeIdParser
 {
     // Statics of this type are cheaper to access from shared generic code than statics of another generic type.
-    private static readonly TypedIdPrefix Prefix = TypedIdPrefix.Of(typeof(T));
+    private static readonly TypeIdPrefix Prefix = TypeIdPrefix.Of(typeof(T));
 
     private readonly string? _str;
 
@@ -41,7 +41,7 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
     /// An encoded UUIDv7 component of the TypeId.
     /// </summary>
     /// <exception cref="InvalidOperationException">Thrown when the TypeId is the default value.</exception>
-    public ReadOnlySpan<char> Suffix => TypedId.GetSuffix(_str);
+    public ReadOnlySpan<char> Suffix => TypeIdSuffix.GetSuffix(_str);
 
     /// <summary>
     /// Decodes the TypeId into <see cref="TypeIdDecoded{T}"/> struct.
@@ -49,7 +49,7 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
     /// <returns>Decoded TypeId.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the TypeId is the default value.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public TypeIdDecoded<T> Decode() => new(Base32.DecodeValidated(TypedId.GetSuffix(_str)));
+    public TypeIdDecoded<T> Decode() => new(Base32.DecodeValidated(TypeIdSuffix.GetSuffix(_str)));
 
     /// <summary>
     /// Converts the TypeId to <see cref="TypeId"/> that can contain IDs of any type.
@@ -135,8 +135,8 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TypeId<T> Parse(string input)
     {
-        if (!TypedId.IsValid(input, Prefix))
-            TypedId.ThrowParseError(input, Prefix);
+        if (!TypeIdPrefix.IsValid(input, Prefix))
+            TypeIdPrefix.ThrowParseError(input, Prefix);
 
         return new(input);
     }
@@ -158,16 +158,16 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse([NotNullWhen(true)] string? input, out TypeId<T> result)
     {
-        var isValid = TypedId.IsValid(input, Prefix);
+        var isValid = TypeIdPrefix.IsValid(input, Prefix);
         result = new(isValid ? input : null);
         return isValid;
     }
 
-    public bool Equals(TypeId<T> other) => TypedId.Equals(_str, other._str);
+    public bool Equals(TypeId<T> other) => TypeIdSuffix.Equals(_str, other._str);
 
     public override bool Equals(object? obj) => obj is TypeId<T> other && Equals(other);
 
-    public override int GetHashCode() => TypedId.GetHashCode(_str);
+    public override int GetHashCode() => TypeIdSuffix.GetHashCode(_str);
 
     public static bool operator ==(TypeId<T> left, TypeId<T> right) => left.Equals(right);
 
@@ -181,7 +181,7 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
 
     public static bool operator >=(TypeId<T> left, TypeId<T> right) => left.CompareTo(right) >= 0;
 
-    public int CompareTo(TypeId<T> other) => TypedId.Compare(_str, other._str);
+    public int CompareTo(TypeId<T> other) => TypeIdSuffix.Compare(_str, other._str);
 
     public int CompareTo(object? obj)
     {
@@ -200,5 +200,5 @@ public readonly struct TypeId<T> : IEquatable<TypeId<T>>, ISpanFormattable, IUtf
         return isSameType;
     }
 
-    object ITypedIdParser.Parse(string input) => Parse(input);
+    object IGenericTypeIdParser.Parse(string input) => Parse(input);
 }

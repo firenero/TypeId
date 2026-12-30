@@ -68,7 +68,7 @@ public readonly struct TypeIdDecoded : IEquatable<TypeIdDecoded>, ISpanFormattab
     public TypeIdDecoded<T> ToGeneric<T>()
     {
         if (!TryToGeneric<T>(out var result))
-            TypedId.ThrowTypeMismatch(Type is null ? null : ToString(), result.Type);
+            TypeId.ThrowTypeMismatch(Type is null ? null : ToString(), result.Type);
 
         return result;
     }

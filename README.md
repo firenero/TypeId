@@ -215,7 +215,7 @@ Get the creation timestamp (part of the UUIDv7 component):
 DateTimeOffset timestamp = typeIdDecoded.GetTimestamp();
 ```
 
-### Typed IDs: `TypeId<T>` and `TypeIdDecoded<T>`
+### Generic TypeId: `TypeId<T>` and `TypeIdDecoded<T>`
 
 `TypeId<T>` and `TypeIdDecoded<T>` know the entity they belong to at compile time, so it's impossible to pass an order ID where a user ID is expected.
 
@@ -259,7 +259,7 @@ The exception is parsing and formatting inside of generic code (e.g. `Repository
 `TypeIdDecoded<T>` stores only the UUID, so it takes 16 bytes instead of 24. All IDs of `T` have the same type, so comparison of 
 `TypeIdDecoded<T>` always orders them by the UUID and ignores `TypeIdDecoded.Comparers.Default`.
 
-The System.Text.Json and Entity Framework Core packages described below don't support typed IDs yet.
+The System.Text.Json and Entity Framework Core packages described below don't support generic TypeIds yet.
 
 ### Json Serialization
 

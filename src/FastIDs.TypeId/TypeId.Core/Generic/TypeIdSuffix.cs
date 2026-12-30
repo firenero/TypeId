@@ -7,41 +7,15 @@ using System.Runtime.Intrinsics;
 namespace FastIDs.TypeId;
 
 /// <summary>
-/// Operations of <see cref="TypeId{T}"/> that don't depend on T. See <see cref="TypedIdPrefix"/> for the ones that do.
+/// Operations of <see cref="TypeId{T}"/> and <see cref="TypeIdDecoded{T}"/> that only need the suffix. See <see cref="TypeIdPrefix"/> for the rest.
 /// </summary>
 /// <remarks>
 /// IDs of the same entity have the same prefix, so it's enough to look at the suffixes. A null string is the default value.
+/// <br/><br/>
+/// It's not a part of the generic structs on purpose, see the remarks of <see cref="TypeIdPrefix"/>.
 /// </remarks>
-internal static class TypedId
+internal static class TypeIdSuffix
 {
-    // The type of the entity is already validated, so comparing it is enough.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsValid([NotNullWhen(true)] string? input, TypedIdPrefix prefix)
-    {
-        if (input is null || !prefix.Matches(input))
-            return false;
-
-        var suffix = GetSuffix(input);
-        return suffix[0] <= '7' && Base32.IsValid(suffix);
-    }
-
-    [DoesNotReturn]
-    public static void ThrowParseError(string? input, TypedIdPrefix prefix)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-
-        if (TypeId.TryParse(input, out var typeId))
-            throw new FormatException($"Expected TypeId of type '{prefix.Type}' but got '{typeId.Type}'.");
-
-        TypeId.ThrowParseError(input);
-    }
-
-    [DoesNotReturn]
-    public static void ThrowTypeMismatch(string? actual, string expectedType) =>
-        throw new InvalidOperationException(actual is null
-            ? $"Can't convert the default TypeId to a TypeId of type '{expectedType}'."
-            : $"Can't convert TypeId '{actual}' to a TypeId of type '{expectedType}'.");
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<char> GetSuffix(string? value)
     {

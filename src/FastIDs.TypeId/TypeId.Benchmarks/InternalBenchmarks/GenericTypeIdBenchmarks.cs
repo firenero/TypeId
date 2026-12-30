@@ -5,7 +5,7 @@ using BenchmarkDotNet.Configs;
 namespace FastIDs.TypeId.Benchmarks.InternalBenchmarks;
 
 /// <summary>
-/// Compares <see cref="TypeId{T}"/> and <see cref="TypeIdDecoded{T}"/> with their untyped counterparts (baseline).
+/// Compares <see cref="TypeId{T}"/> and <see cref="TypeIdDecoded{T}"/> with their non-generic counterparts (baseline).
 /// </summary>
 /// <remarks>
 /// The entity is a class because this is the common case and the most difficult one: the runtime shares generic code between
@@ -17,7 +17,7 @@ namespace FastIDs.TypeId.Benchmarks.InternalBenchmarks;
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
 [HideColumns("Error", "StdDev", "Median", "RatioSD", "Alloc Ratio")]
-public class TypedIdBenchmarks
+public class GenericTypeIdBenchmarks
 {
     // The length of the prefix changes how it's compared and copied, so the affected operations are also measured with the longest one.
     private const string LongPrefix = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk";
@@ -86,7 +86,7 @@ public class TypedIdBenchmarks
     [Benchmark(Baseline = true), BenchmarkCategory("Parse")]
     public TypeId Parse_Untyped() => TypeId.Parse(_string);
 
-    // Provides the same guarantee as parsing of the typed ID.
+    // Provides the same guarantee as parsing of the generic TypeId.
     [Benchmark, BenchmarkCategory("Parse")]
     public bool Parse_Untyped_HasType() => TypeId.Parse(_string).HasType(_type);
 
@@ -171,7 +171,7 @@ public class TypedIdBenchmarks
     [Benchmark, BenchmarkCategory("Decoded TryFormat UTF-8")]
     public bool TryFormatUtf8_Typed() => _typedDecoded.TryFormat(_bytes, out _, default, null);
 
-    // The interpolated string handler is generic, so the typed ID is formatted from shared code.
+    // The interpolated string handler is generic, so the generic TypeId is formatted from shared code.
     [Benchmark(Baseline = true), BenchmarkCategory("Decoded interpolation")]
     public string Interpolation_Untyped() => $"id: {_untypedDecoded}";
 

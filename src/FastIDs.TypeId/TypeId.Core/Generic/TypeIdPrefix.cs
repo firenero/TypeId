@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -15,7 +16,7 @@ namespace FastIDs.TypeId;
 /// The prefix is always followed by the 26 characters of the suffix, both in the input and in the output. This makes it possible
 /// to compare and copy whole vectors of up to 26 elements without handling the tail. The prefix is padded to support it.
 /// </remarks>
-internal sealed class TypedIdPrefix
+internal sealed class TypeIdPrefix
 {
     private const int MaxLength = TypeIdConstants.MaxTypeLength + 1;
 
@@ -44,7 +45,7 @@ internal sealed class TypedIdPrefix
     private readonly Chars _utf16Mask;
     private readonly Bytes _utf8;
 
-    public TypedIdPrefix(string type, Type entity)
+    public TypeIdPrefix(string type, Type entity)
     {
         Validate(type, entity);
 
@@ -62,7 +63,7 @@ internal sealed class TypedIdPrefix
     /// <summary>
     /// Creates the prefix declared by <see cref="TypeIdAttribute"/> of the entity.
     /// </summary>
-    public static TypedIdPrefix Of(Type entity)
+    public static TypeIdPrefix Of(Type entity)
     {
         var attribute = entity.GetCustomAttribute<TypeIdAttribute>(inherit: false)
             ?? throw new InvalidOperationException($"{entity} doesn't declare its TypeId type. Add [TypeId(\"...\")] attribute to it.");
@@ -82,6 +83,37 @@ internal sealed class TypedIdPrefix
 
         if (error is not null)
             throw new FormatException($"[TypeId] attribute of {entity} has an invalid type. {error}");
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="input"/> is a valid ID with the prefix.
+    /// </summary>
+    /// <remarks>
+    /// It's static on purpose: an instance method makes parsing in shared generic code about 2 times slower on .NET 10.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsValid([NotNullWhen(true)] string? input, TypeIdPrefix prefix)
+    {
+        // The type of the entity is already validated, so comparing it is enough.
+        if (input is null || !prefix.Matches(input))
+            return false;
+
+        var suffix = TypeIdSuffix.GetSuffix(input);
+        return suffix[0] <= '7' && Base32.IsValid(suffix);
+    }
+
+    /// <summary>
+    /// Throws an exception that explains why <see cref="IsValid"/> returned false.
+    /// </summary>
+    [DoesNotReturn]
+    public static void ThrowParseError(string? input, TypeIdPrefix prefix)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        if (TypeId.TryParse(input, out var typeId))
+            throw new FormatException($"Expected TypeId of type '{prefix.Type}' but got '{typeId.Type}'.");
+
+        TypeId.ThrowParseError(input);
     }
 
     /// <summary>
@@ -209,9 +241,9 @@ internal sealed class TypedIdPrefix
         string.Create(Length + Base32Constants.EncodedLength, new FormatState(this, id), static (span, state) => state.Prefix.Write(state.Id, span));
 
     // A tuple with a reference type would make string.Create use shared generic code.
-    private readonly struct FormatState(TypedIdPrefix prefix, Guid id)
+    private readonly struct FormatState(TypeIdPrefix prefix, Guid id)
     {
-        public readonly TypedIdPrefix Prefix = prefix;
+        public readonly TypeIdPrefix Prefix = prefix;
         public readonly Guid Id = id;
     }
 

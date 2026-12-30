@@ -11,12 +11,12 @@ namespace FastIDs.TypeId;
 /// <remarks>
 /// Only the UUID is stored, so it has the same size as <see cref="Guid"/> and contains no references.
 /// </remarks>
-[TypeConverter(typeof(TypedIdTypeConverter))]
+[TypeConverter(typeof(GenericTypeIdTypeConverter))]
 [StructLayout(LayoutKind.Auto)]
-public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeIdDecoded<T>>, IComparable, ITypedIdParser
+public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFormattable, IUtf8SpanFormattable, IComparable<TypeIdDecoded<T>>, IComparable, IGenericTypeIdParser
 {
     // Statics of this type are cheaper to access from shared generic code than statics of another generic type.
-    private static readonly TypedIdPrefix Prefix = TypedIdPrefix.Of(typeof(T));
+    private static readonly TypeIdPrefix Prefix = TypeIdPrefix.Of(typeof(T));
 
     /// <summary>
     /// The type part of the TypeId. It's the same for all IDs of <typeparamref name="T"/>.
@@ -136,7 +136,7 @@ public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFor
 
     public override bool Equals(object? obj) => obj is TypeIdDecoded<T> other && Equals(other);
 
-    public override int GetHashCode() => TypedId.GetHashCode(Id);
+    public override int GetHashCode() => TypeIdSuffix.GetHashCode(Id);
 
     public static bool operator ==(TypeIdDecoded<T> left, TypeIdDecoded<T> right) => left.Equals(right);
 
@@ -176,5 +176,5 @@ public readonly struct TypeIdDecoded<T> : IEquatable<TypeIdDecoded<T>>, ISpanFor
         return isSameType;
     }
 
-    object ITypedIdParser.Parse(string input) => TypeId<T>.Parse(input).Decode();
+    object IGenericTypeIdParser.Parse(string input) => TypeId<T>.Parse(input).Decode();
 }

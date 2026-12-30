@@ -55,7 +55,7 @@ public class Admin : User;
 public interface IAnimal;
 
 /// <summary>
-/// Runs the shared test cases through the typed IDs. Every fixture covers the cases of its type.
+/// Runs the shared test cases through the generic TypeIds. Every fixture covers the cases of its type.
 /// </summary>
 [TestFixture(typeof(NoPrefix))]
 [TestFixture(typeof(ZeroId))]
@@ -64,7 +64,7 @@ public interface IAnimal;
 [TestFixture(typeof(StructId))]
 [TestFixture(typeof(LongestId))]
 [TestFixture(typeof(UnderscoreId))]
-public class TypedIdSpecTests<T>
+public class GenericTypeIdSpecTests<T>
 {
     private static readonly string EntityType = typeof(T).GetCustomAttribute<TypeIdAttribute>()!.Type;
 
@@ -211,7 +211,7 @@ public class TypedIdSpecTests<T>
 }
 
 [TestFixture]
-public class TypedIdTests
+public class GenericTypeIdTests
 {
     private const string Suffix = "01h455vb4pex5vsknk084sn02q";
 
@@ -286,7 +286,7 @@ public class TypedIdTests
     [TestCase("usér")]
     [TestCase("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")]
     public void Prefix_InvalidType_Throws(string? type) =>
-        FluentActions.Invoking(() => new TypedIdPrefix(type!, typeof(User))).Should().Throw<FormatException>().WithMessage("*attribute of *User has an invalid type.*");
+        FluentActions.Invoking(() => new TypeIdPrefix(type!, typeof(User))).Should().Throw<FormatException>().WithMessage("*attribute of *User has an invalid type.*");
 
     // The prefix is compared and copied by whole vectors, so check that every length works and nothing around the ID is affected.
     [Test]
@@ -295,7 +295,7 @@ public class TypedIdTests
         var type = new string(Enumerable.Range(0, typeLength).Select(i => (char)('a' + i % 26)).ToArray());
         var id = new Guid("01890a5d-ac96-774b-bcce-b302099a8057");
         var expected = typeLength == 0 ? Suffix : $"{type}_{Suffix}";
-        var prefix = new TypedIdPrefix(type, typeof(User));
+        var prefix = new TypeIdPrefix(type, typeof(User));
 
         prefix.Matches(expected).Should().BeTrue();
         prefix.Matches(expected + "0").Should().BeFalse();
